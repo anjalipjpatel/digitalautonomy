@@ -1,0 +1,25 @@
+entity User;
+
+entity DelegationLink = {
+    owner: User,
+    delegate: User,
+    status: String,
+    permissions: Set<String>,
+    validFrom: Long,
+    validUntil: Long,
+};
+
+entity Account = {
+    owner: User
+};
+
+action "view_transactions", "approve_payment", "initiate_payment" appliesTo {
+    principal: [User],
+    resource: [Account],
+    context: {
+        now: Long, // Current time
+        amount: Long, // Requested payment amount
+        recipientTrusted: Bool, // Whether the recipient passed server-side trust checks
+        link: DelegationLink
+    }
+};
