@@ -1,7 +1,5 @@
 package authz
 
-import "github.com/cedar-policy/cedar-go/types"
-
 type Role string
 
 const (
@@ -10,15 +8,40 @@ const (
 	RoleInitiation Role = "initiation"
 )
 
-func roleToPermissions(role Role) ([]types.Value, bool) {
-	switch role {
-	case RoleReadOnly:
-		return []types.Value{PermissionViewTransactions}, true
-	case RoleApproval:
-		return []types.Value{PermissionViewTransactions, PermissionApprovePayment}, true
-	case RoleInitiation:
-		return []types.Value{PermissionViewTransactions, PermissionApprovePayment, PermissionInitiatePayment}, true
-	default:
+const (
+	PermissionViewTransactions = "view_transactions"
+	PermissionInitiatePayment  = "initiate_payment"
+	PermissionApprovePayment   = "approve_payment"
+)
+
+var permissionPresets = map[Role][]string{
+	RoleReadOnly: {
+		PermissionViewTransactions,
+	},
+	RoleApproval: {
+		PermissionViewTransactions,
+		PermissionApprovePayment,
+	},
+	RoleInitiation: {
+		PermissionViewTransactions,
+		PermissionApprovePayment,
+		PermissionInitiatePayment,
+	},
+}
+
+func PermissionsForRole(role Role) ([]string, bool) {
+	permissions, ok := permissionPresets[role]
+	if !ok {
 		return nil, false
+	}
+	return append([]string(nil), permissions...), true
+}
+
+func IsKnownPermission(permission string) bool {
+	switch permission {
+	case PermissionViewTransactions, PermissionInitiatePayment, PermissionApprovePayment:
+		return true
+	default:
+		return false
 	}
 }
