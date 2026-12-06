@@ -15,7 +15,7 @@ func TestEvaluatePayment(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		change  func(*Payment)
+		change  func(*InitiatePaymentAuthorization)
 		want    DecisionOutcome
 		wantErr error
 	}{
@@ -25,77 +25,77 @@ func TestEvaluatePayment(t *testing.T) {
 		},
 		{
 			name: "validity boundaries are inclusive",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Now = input.ValidUntil
 			},
 			want: OutcomeAllow,
 		},
 		{
 			name: "approval permission alone cannot initiate",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Permissions = []string{PermissionViewTransactions, PermissionApprovePayment}
 			},
 			want: OutcomeBlock,
 		},
 		{
 			name: "read permission alone cannot initiate",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Permissions = []string{PermissionViewTransactions}
 			},
 			want: OutcomeBlock,
 		},
 		{
 			name: "missing initiation permission is denied",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Permissions = []string{PermissionApprovePayment}
 			},
 			want: OutcomeBlock,
 		},
 		{
 			name: "pending link is denied",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.LinkStatus = LinkStatusPending
 			},
 			want: OutcomeBlock,
 		},
 		{
 			name: "revoked link is denied",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.LinkStatus = LinkStatusRevoked
 			},
 			want: OutcomeBlock,
 		},
 		{
 			name: "expired status is denied",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.LinkStatus = LinkStatusExpired
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "payment before validity window is denied",
-			change: func(input *Payment) {
+			name: "InitiatePaymentAuthorization before validity window is denied",
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Now = input.ValidFrom - 1
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "payment after validity window is denied",
-			change: func(input *Payment) {
+			name: "InitiatePaymentAuthorization after validity window is denied",
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Now = input.ValidUntil + 1
 			},
 			want: OutcomeBlock,
 		},
 		{
 			name: "different account owner is denied",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.AccountOwnerID = "another-owner"
 			},
 			want: OutcomeBlock,
 		},
 		{
 			name: "daily cap boundary is allowed",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 100
 				input.DailySpent = 900
 			},
@@ -103,23 +103,23 @@ func TestEvaluatePayment(t *testing.T) {
 		},
 		{
 			name: "daily cap exceeded is blocked",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 101
 				input.DailySpent = 900
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "untrusted payment above transaction threshold requires primary approval",
-			change: func(input *Payment) {
+			name: "untrusted InitiatePaymentAuthorization above transaction threshold requires primary approval",
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 101
 				input.RecipientTrusted = false
 			},
 			want: OutcomeRequirePrimaryApproval,
 		},
 		{
-			name: "trusted payment above transaction threshold is allowed",
-			change: func(input *Payment) {
+			name: "trusted InitiatePaymentAuthorization above transaction threshold is allowed",
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 101
 				input.RecipientTrusted = true
 			},
@@ -127,7 +127,7 @@ func TestEvaluatePayment(t *testing.T) {
 		},
 		{
 			name: "daily cap takes precedence over primary approval escalation",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 101
 				input.DailySpent = 900
 				input.RecipientTrusted = false
@@ -136,7 +136,7 @@ func TestEvaluatePayment(t *testing.T) {
 		},
 		{
 			name: "unknown permission is rejected",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Permissions = []string{"unexpected"}
 			},
 			want:    OutcomeBlock,
@@ -144,7 +144,7 @@ func TestEvaluatePayment(t *testing.T) {
 		},
 		{
 			name: "negative amount is rejected",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = -1
 			},
 			want:    OutcomeBlock,
@@ -152,7 +152,7 @@ func TestEvaluatePayment(t *testing.T) {
 		},
 		{
 			name: "negative daily spending is rejected",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.DailySpent = -1
 			},
 			want:    OutcomeBlock,
@@ -160,7 +160,7 @@ func TestEvaluatePayment(t *testing.T) {
 		},
 		{
 			name: "validity end before start is rejected",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.ValidUntil = input.ValidFrom - 1
 			},
 			want:    OutcomeBlock,
@@ -168,7 +168,7 @@ func TestEvaluatePayment(t *testing.T) {
 		},
 		{
 			name: "daily spending overflow is rejected",
-			change: func(input *Payment) {
+			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 1
 				input.DailySpent = int64(^uint64(0) >> 1)
 			},
@@ -179,7 +179,7 @@ func TestEvaluatePayment(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			input := Payment{
+			input := InitiatePaymentAuthorization{
 				DelegateID:       "delegate-1",
 				OwnerID:          "owner-1",
 				AccountOwnerID:   "owner-1",
@@ -314,7 +314,7 @@ func TestEvaluatePaymentApproval(t *testing.T) {
 		wantErr error
 	}{
 		{
-			name: "assigned pending payment is allowed",
+			name: "assigned pending InitiatePaymentAuthorization is allowed",
 			want: OutcomeAllow,
 		},
 		{
@@ -332,28 +332,28 @@ func TestEvaluatePaymentApproval(t *testing.T) {
 			want: OutcomeBlock,
 		},
 		{
-			name: "payment assigned to another delegate is denied",
+			name: "InitiatePaymentAuthorization assigned to another delegate is denied",
 			change: func(input *PaymentApprovalAuthorization) {
 				input.PaymentDelegateID = "another-delegate"
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "delegate cannot approve a payment they initiated",
+			name: "delegate cannot approve a InitiatePaymentAuthorization they initiated",
 			change: func(input *PaymentApprovalAuthorization) {
 				input.PaymentInitiatorID = input.DelegateID
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "payment owned by another user is denied",
+			name: "InitiatePaymentAuthorization owned by another user is denied",
 			change: func(input *PaymentApprovalAuthorization) {
 				input.PaymentOwnerID = "another-owner"
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "non-pending payment is denied",
+			name: "non-pending InitiatePaymentAuthorization is denied",
 			change: func(input *PaymentApprovalAuthorization) {
 				input.PaymentStatus = "approved"
 			},
@@ -367,14 +367,14 @@ func TestEvaluatePaymentApproval(t *testing.T) {
 			want: OutcomeBlock,
 		},
 		{
-			name: "payment outside link validity window is denied",
+			name: "InitiatePaymentAuthorization outside link validity window is denied",
 			change: func(input *PaymentApprovalAuthorization) {
 				input.Now = input.ValidUntil + 1
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "empty payment ID is rejected",
+			name: "empty InitiatePaymentAuthorization ID is rejected",
 			change: func(input *PaymentApprovalAuthorization) {
 				input.PaymentID = " "
 			},
@@ -390,7 +390,7 @@ func TestEvaluatePaymentApproval(t *testing.T) {
 			wantErr: ErrInvalidPaymentInput,
 		},
 		{
-			name: "negative payment amount is rejected",
+			name: "negative InitiatePaymentAuthorization amount is rejected",
 			change: func(input *PaymentApprovalAuthorization) {
 				input.PaymentAmount = -1
 			},
@@ -408,7 +408,7 @@ func TestEvaluatePaymentApproval(t *testing.T) {
 				PaymentDelegateID:  "delegate-1",
 				PaymentInitiatorID: "owner-1",
 				LinkID:             "link-1",
-				PaymentID:          "payment-1",
+				PaymentID:          "InitiatePaymentAuthorization-1",
 				LinkStatus:         LinkStatusActive,
 				PaymentStatus:      "pending_review",
 				Permissions:        []string{PermissionViewTransactions, PermissionApprovePayment},
@@ -444,25 +444,25 @@ func TestEvaluatePrimaryPaymentApproval(t *testing.T) {
 		want   DecisionOutcome
 	}{
 		{
-			name: "owner can approve pending delegate-initiated payment",
+			name: "owner can approve pending delegate-initiated InitiatePaymentAuthorization",
 			want: OutcomeAllow,
 		},
 		{
-			name: "different user cannot approve payment",
+			name: "different user cannot approve InitiatePaymentAuthorization",
 			change: func(input *PrimaryPaymentApprovalAuthorization) {
 				input.PrimaryUserID = "another-user"
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "owner cannot use this action for their own initiated payment",
+			name: "owner cannot use this action for their own initiated InitiatePaymentAuthorization",
 			change: func(input *PrimaryPaymentApprovalAuthorization) {
 				input.PaymentInitiatorID = input.PrimaryUserID
 			},
 			want: OutcomeBlock,
 		},
 		{
-			name: "non-pending payment cannot be approved",
+			name: "non-pending InitiatePaymentAuthorization cannot be approved",
 			change: func(input *PrimaryPaymentApprovalAuthorization) {
 				input.PaymentStatus = "approved"
 			},
@@ -477,7 +477,7 @@ func TestEvaluatePrimaryPaymentApproval(t *testing.T) {
 				PaymentOwnerID:     "owner-1",
 				PaymentDelegateID:  "delegate-1",
 				PaymentInitiatorID: "delegate-1",
-				PaymentID:          "payment-1",
+				PaymentID:          "InitiatePaymentAuthorization-1",
 				PaymentStatus:      "pending_review",
 				PaymentAmount:      5000,
 			}

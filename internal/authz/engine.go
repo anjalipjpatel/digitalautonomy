@@ -32,7 +32,7 @@ const (
 	LinkStatusExpired = "expired"
 )
 
-type Payment struct {
+type InitiatePaymentAuthorization struct {
 	DelegateID       string
 	OwnerID          string
 	AccountOwnerID   string
@@ -126,11 +126,11 @@ func NewEngine(policyPath string) (*Engine, error) {
 	return &Engine{policies: policies}, nil
 }
 
-func (e *Engine) EvaluatePayment(input Payment) (DecisionOutcome, error) {
+func (e *Engine) EvaluatePayment(input InitiatePaymentAuthorization) (DecisionOutcome, error) {
 	if e == nil || e.policies == nil {
 		return OutcomeBlock, errors.New("Cedar authorization engine is not initialized")
 	}
-	if err := validatePayment(input); err != nil {
+	if err := validateInitiatePayment(input); err != nil {
 		return OutcomeBlock, err
 	}
 
@@ -404,7 +404,7 @@ func (e *Engine) EvaluatePrimaryPaymentApproval(input PrimaryPaymentApprovalAuth
 	return OutcomeBlock, nil
 }
 
-func validatePayment(input Payment) error {
+func validateInitiatePayment(input InitiatePaymentAuthorization) error {
 	if strings.TrimSpace(input.DelegateID) == "" ||
 		strings.TrimSpace(input.OwnerID) == "" ||
 		strings.TrimSpace(input.AccountOwnerID) == "" ||
