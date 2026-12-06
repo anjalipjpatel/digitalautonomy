@@ -8,10 +8,7 @@ import (
 )
 
 func TestEvaluatePayment(t *testing.T) {
-	engine, err := NewEngine(filepath.Join("..", "..", "policies", "delegation.cedar"))
-	if err != nil {
-		t.Fatalf("NewEngine() error = %v", err)
-	}
+	engine := newTestEngine(t)
 
 	tests := []struct {
 		name    string
@@ -212,10 +209,7 @@ func TestEvaluatePayment(t *testing.T) {
 }
 
 func TestEvaluateViewTransactions(t *testing.T) {
-	engine, err := NewEngine(filepath.Join("..", "..", "policies", "delegation.cedar"))
-	if err != nil {
-		t.Fatalf("NewEngine() error = %v", err)
-	}
+	engine := newTestEngine(t)
 
 	tests := []struct {
 		name    string
@@ -302,10 +296,7 @@ func TestEvaluateViewTransactions(t *testing.T) {
 }
 
 func TestEvaluatePaymentApproval(t *testing.T) {
-	engine, err := NewEngine(filepath.Join("..", "..", "policies", "delegation.cedar"))
-	if err != nil {
-		t.Fatalf("NewEngine() error = %v", err)
-	}
+	engine := newTestEngine(t)
 
 	tests := []struct {
 		name    string
@@ -433,10 +424,7 @@ func TestEvaluatePaymentApproval(t *testing.T) {
 }
 
 func TestEvaluatePrimaryPaymentApproval(t *testing.T) {
-	engine, err := NewEngine(filepath.Join("..", "..", "policies", "delegation.cedar"))
-	if err != nil {
-		t.Fatalf("NewEngine() error = %v", err)
-	}
+	engine := newTestEngine(t)
 
 	tests := []struct {
 		name   string
@@ -546,4 +534,14 @@ func TestNewEngineRejectsEmptyPolicyFile(t *testing.T) {
 	if _, err := NewEngine(policyFile); err == nil {
 		t.Fatal("NewEngine() error = nil, want empty policy error")
 	}
+}
+
+func newTestEngine(t *testing.T) *Engine {
+	t.Helper()
+
+	engine, err := NewEngine(filepath.Join("..", "..", "policies", "delegation.cedar"))
+	if err != nil {
+		t.Fatalf("NewEngine() error = %v", err)
+	}
+	return engine
 }

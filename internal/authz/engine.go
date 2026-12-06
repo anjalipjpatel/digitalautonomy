@@ -126,9 +126,31 @@ func NewEngine(policyPath string) (*Engine, error) {
 	return &Engine{policies: policies}, nil
 }
 
-func (e *Engine) EvaluatePayment(input InitiatePaymentAuthorization) (DecisionOutcome, error) {
+func (e *Engine) ensureInitialized() error {
 	if e == nil || e.policies == nil {
-		return OutcomeBlock, errors.New("Cedar authorization engine is not initialized")
+		return errors.New("Cedar authorization engine is not initialized")
+	}
+	return nil
+}
+
+func (e *Engine) authorize(
+	request types.Request,
+	entities types.EntityMap,
+) (cedar.Decision, cedar.Diagnostic, error) {
+	decision, diagnostic := cedar.Authorize(e.policies, entities, request)
+	if len(diagnostic.Errors) > 0 {
+		messages := make([]string, len(diagnostic.Errors))
+		for i, evalErr := range diagnostic.Errors {
+			messages[i] = evalErr.String()
+		}
+		return decision, diagnostic, fmt.Errorf("evaluating Cedar policies: %s", strings.Join(messages, "; "))
+	}
+	return decision, diagnostic, nil
+}
+
+func (e *Engine) EvaluatePayment(input InitiatePaymentAuthorization) (DecisionOutcome, error) {
+	if err := e.ensureInitialized(); err != nil {
+		return OutcomeBlock, err
 	}
 	if err := validateInitiatePayment(input); err != nil {
 		return OutcomeBlock, err
@@ -182,13 +204,9 @@ func (e *Engine) EvaluatePayment(input InitiatePaymentAuthorization) (DecisionOu
 		}),
 	}
 
-	decision, diagnostic := cedar.Authorize(e.policies, entities, request)
-	if len(diagnostic.Errors) > 0 {
-		messages := make([]string, len(diagnostic.Errors))
-		for i, evalErr := range diagnostic.Errors {
-			messages[i] = evalErr.String()
-		}
-		return OutcomeBlock, fmt.Errorf("evaluating Cedar policies: %s", strings.Join(messages, "; "))
+	decision, diagnostic, err := e.authorize(request, entities)
+	if err != nil {
+		return OutcomeBlock, err
 	}
 	if decision == cedar.Allow {
 		return OutcomeAllow, nil
@@ -214,8 +232,8 @@ func (e *Engine) EvaluatePayment(input InitiatePaymentAuthorization) (DecisionOu
 }
 
 func (e *Engine) EvaluateViewTransactions(input ViewTransactionsAuthorization) (DecisionOutcome, error) {
-	if e == nil || e.policies == nil {
-		return OutcomeBlock, errors.New("Cedar authorization engine is not initialized")
+	if err := e.ensureInitialized(); err != nil {
+		return OutcomeBlock, err
 	}
 	if err := validateViewTransactionsAuthorization(input); err != nil {
 		return OutcomeBlock, err
@@ -264,13 +282,9 @@ func (e *Engine) EvaluateViewTransactions(input ViewTransactionsAuthorization) (
 		}),
 	}
 
-	decision, diagnostic := cedar.Authorize(e.policies, entities, request)
-	if len(diagnostic.Errors) > 0 {
-		messages := make([]string, len(diagnostic.Errors))
-		for i, evalErr := range diagnostic.Errors {
-			messages[i] = evalErr.String()
-		}
-		return OutcomeBlock, fmt.Errorf("evaluating Cedar policies: %s", strings.Join(messages, "; "))
+	decision, _, err := e.authorize(request, entities)
+	if err != nil {
+		return OutcomeBlock, err
 	}
 	if decision == cedar.Allow {
 		return OutcomeAllow, nil
@@ -279,8 +293,8 @@ func (e *Engine) EvaluateViewTransactions(input ViewTransactionsAuthorization) (
 }
 
 func (e *Engine) EvaluatePaymentApproval(input PaymentApprovalAuthorization) (DecisionOutcome, error) {
-	if e == nil || e.policies == nil {
-		return OutcomeBlock, errors.New("Cedar authorization engine is not initialized")
+	if err := e.ensureInitialized(); err != nil {
+		return OutcomeBlock, err
 	}
 	if err := validatePaymentApprovalAuthorization(input); err != nil {
 		return OutcomeBlock, err
@@ -338,13 +352,9 @@ func (e *Engine) EvaluatePaymentApproval(input PaymentApprovalAuthorization) (De
 		}),
 	}
 
-	decision, diagnostic := cedar.Authorize(e.policies, entities, request)
-	if len(diagnostic.Errors) > 0 {
-		messages := make([]string, len(diagnostic.Errors))
-		for i, evalErr := range diagnostic.Errors {
-			messages[i] = evalErr.String()
-		}
-		return OutcomeBlock, fmt.Errorf("evaluating Cedar policies: %s", strings.Join(messages, "; "))
+	decision, _, err := e.authorize(request, entities)
+	if err != nil {
+		return OutcomeBlock, err
 	}
 	if decision == cedar.Allow {
 		return OutcomeAllow, nil
@@ -353,8 +363,8 @@ func (e *Engine) EvaluatePaymentApproval(input PaymentApprovalAuthorization) (De
 }
 
 func (e *Engine) EvaluatePrimaryPaymentApproval(input PrimaryPaymentApprovalAuthorization) (DecisionOutcome, error) {
-	if e == nil || e.policies == nil {
-		return OutcomeBlock, errors.New("Cedar authorization engine is not initialized")
+	if err := e.ensureInitialized(); err != nil {
+		return OutcomeBlock, err
 	}
 	if err := validatePrimaryPaymentApprovalAuthorization(input); err != nil {
 		return OutcomeBlock, err
@@ -390,13 +400,9 @@ func (e *Engine) EvaluatePrimaryPaymentApproval(input PrimaryPaymentApprovalAuth
 		Context:   types.NewRecord(types.RecordMap{}),
 	}
 
-	decision, diagnostic := cedar.Authorize(e.policies, entities, request)
-	if len(diagnostic.Errors) > 0 {
-		messages := make([]string, len(diagnostic.Errors))
-		for i, evalErr := range diagnostic.Errors {
-			messages[i] = evalErr.String()
-		}
-		return OutcomeBlock, fmt.Errorf("evaluating Cedar policies: %s", strings.Join(messages, "; "))
+	decision, _, err := e.authorize(request, entities)
+	if err != nil {
+		return OutcomeBlock, err
 	}
 	if decision == cedar.Allow {
 		return OutcomeAllow, nil
