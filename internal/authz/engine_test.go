@@ -107,17 +107,25 @@ func TestEvaluatePayment(t *testing.T) {
 			want: OutcomeBlock,
 		},
 		{
-			name: "untrusted InitiatePaymentAuthorization above transaction threshold requires primary approval",
+			name: "untrusted recipient requires primary approval below transaction threshold",
 			change: func(input *InitiatePaymentAuthorization) {
-				input.Amount = 101
+				input.Amount = 50
 				input.RecipientTrusted = false
 			},
 			want: OutcomeRequirePrimaryApproval,
 		},
 		{
-			name: "trusted InitiatePaymentAuthorization above transaction threshold is allowed",
+			name: "trusted recipient above transaction threshold requires primary approval",
 			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 101
+				input.RecipientTrusted = true
+			},
+			want: OutcomeRequirePrimaryApproval,
+		},
+		{
+			name: "trusted recipient at transaction threshold is allowed",
+			change: func(input *InitiatePaymentAuthorization) {
+				input.Amount = 100
 				input.RecipientTrusted = true
 			},
 			want: OutcomeAllow,
@@ -203,6 +211,121 @@ func TestEvaluatePayment(t *testing.T) {
 			}
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("EvaluatePayment() error = %v, want error %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestEvaluatePrimaryPayment(t *testing.T) {
+	engine := newTestEngine(t)
+
+	tests := []struct {
+		name    string
+		change  func(*PrimaryPaymentAuthorization)
+		want    DecisionOutcome
+		wantErr error
+	}{
+		{
+			name: "all mode requires delegate approval",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.ApprovalMode = PrimaryPaymentApprovalModeAll
+				input.Amount = 10
+			},
+			want: OutcomeRequireDelegateApproval,
+		},
+		{
+			name: "above-threshold mode requires approval above threshold",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.ApprovalMode = PrimaryPaymentApprovalModeAboveThreshold
+				input.ApprovalThreshold = 100
+				input.Amount = 101
+			},
+			want: OutcomeRequireDelegateApproval,
+		},
+		{
+			name: "amount equal to threshold does not require approval",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.ApprovalMode = PrimaryPaymentApprovalModeAboveThreshold
+				input.ApprovalThreshold = 100
+				input.Amount = 100
+			},
+			want: OutcomeAllow,
+		},
+		{
+			name: "amount below threshold does not require approval",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.ApprovalMode = PrimaryPaymentApprovalModeAboveThreshold
+				input.ApprovalThreshold = 100
+				input.Amount = 99
+			},
+			want: OutcomeAllow,
+		},
+		{
+			name: "different account owner is denied",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.AccountOwnerID = "another-owner"
+			},
+			want: OutcomeBlock,
+		},
+		{
+			name: "inactive delegation is denied",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.LinkStatus = LinkStatusRevoked
+			},
+			want: OutcomeBlock,
+		},
+		{
+			name: "outside delegation validity window is denied",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.Now = input.ValidUntil + 1
+			},
+			want: OutcomeBlock,
+		},
+		{
+			name: "unknown approval mode is rejected",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.ApprovalMode = "unexpected"
+			},
+			want:    OutcomeBlock,
+			wantErr: ErrInvalidPrimaryPaymentInput,
+		},
+		{
+			name: "negative threshold is rejected",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.ApprovalThreshold = -1
+			},
+			want:    OutcomeBlock,
+			wantErr: ErrInvalidPrimaryPaymentInput,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := PrimaryPaymentAuthorization{
+				PrimaryUserID:     "owner-1",
+				AccountOwnerID:    "owner-1",
+				AccountID:         "account-1",
+				LinkID:            "link-1",
+				LinkStatus:        LinkStatusActive,
+				LinkOwnerID:       "owner-1",
+				LinkDelegateID:    "delegate-1",
+				ValidFrom:         100,
+				ValidUntil:        200,
+				Now:               150,
+				Amount:            50,
+				ApprovalMode:      PrimaryPaymentApprovalModeAll,
+				ApprovalThreshold: 0,
+			}
+			if tt.change != nil {
+				tt.change(&input)
+			}
+
+			got, err := engine.EvaluatePrimaryPayment(input)
+			if got != tt.want {
+				t.Errorf("EvaluatePrimaryPayment() outcome = %q, want %q", got, tt.want)
+			}
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("EvaluatePrimaryPayment() error = %v, want error %v", err, tt.wantErr)
 			}
 		})
 	}

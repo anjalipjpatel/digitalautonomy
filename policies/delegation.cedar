@@ -56,6 +56,23 @@ permit (
     context.now <= context.link.validUntil
 };
 
+@id("permit_initiate_primary_payment")
+permit (
+    principal,
+    action == Action::"initiate_primary_payment",
+    resource
+) when {
+    principal == context.link.owner &&
+    context.link.owner == resource.owner &&
+    context.link.status == "active" &&
+    context.now >= context.link.validFrom &&
+    context.now <= context.link.validUntil &&
+    (
+        context.link.primaryPaymentApprovalMode == "all" ||
+        context.link.primaryPaymentApprovalMode == "above_threshold"
+    )
+};
+
 @id("forbid_daily_cap_exceeded")
 forbid (
     principal,
@@ -77,6 +94,28 @@ forbid (
     context.link.status == "active" &&
     context.now >= context.link.validFrom &&
     context.now <= context.link.validUntil &&
-    context.amount > context.link.maxTxThreshold &&
-    !context.recipientTrusted
+    (
+        context.amount > context.link.maxTxThreshold ||
+        !context.recipientTrusted
+    )
+};
+
+@id("escalate_require_delegate_approval")
+forbid (
+    principal,
+    action == Action::"initiate_primary_payment",
+    resource
+) when {
+    principal == context.link.owner &&
+    context.link.owner == resource.owner &&
+    context.link.status == "active" &&
+    context.now >= context.link.validFrom &&
+    context.now <= context.link.validUntil &&
+    (
+        context.link.primaryPaymentApprovalMode == "all" ||
+        (
+            context.link.primaryPaymentApprovalMode == "above_threshold" &&
+            context.amount > context.link.primaryPaymentApprovalThreshold
+        )
+    )
 };
