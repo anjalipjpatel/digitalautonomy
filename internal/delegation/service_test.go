@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"digitalautonomy/internal/authz"
 	"digitalautonomy/internal/user"
 
 	"github.com/jackc/pgx/v5"
@@ -90,6 +91,7 @@ func TestServiceCreate(t *testing.T) {
 		wantErr   error
 		wantCalls int
 		wantPerms []string
+		wantMode  string
 	}{
 		{
 			name:      "creates pending link with normalized permissions",
@@ -102,6 +104,22 @@ func TestServiceCreate(t *testing.T) {
 			users:     map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
 			wantCalls: 1,
 			wantPerms: []string{"view_transactions", "initiate_payment"},
+			wantMode:  authz.PrimaryPaymentApprovalModeAll,
+		},
+		{
+			name:      "creates link with threshold approval settings",
+			primaryID: owner.ID,
+			params: CreateParams{
+				DelegateEmail:                        delegate.Email,
+				Permissions:                          []string{"approve_payment"},
+				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
+				PrimaryPaymentApprovalThresholdMinor: int64Ptr(2500),
+				PrimaryPaymentApprovalCurrencyCode:   stringPtr("USD"),
+			},
+			users:     map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
+			wantCalls: 1,
+			wantPerms: []string{"approve_payment"},
+			wantMode:  authz.PrimaryPaymentApprovalModeAboveThreshold,
 		},
 		{
 			name:      "rejects empty permissions",
@@ -236,12 +254,103 @@ func TestServiceCreate(t *testing.T) {
 						break
 					}
 				}
+				if links.params.PrimaryPaymentApprovalMode != tt.wantMode {
+					t.Errorf("approval mode = %q, want %q",
+						links.params.PrimaryPaymentApprovalMode, tt.wantMode)
+				}
+				if tt.name == "creates link with threshold approval settings" {
+					if links.params.PrimaryPaymentApprovalThresholdMinor == nil ||
+						*links.params.PrimaryPaymentApprovalThresholdMinor != 2500 {
+						t.Errorf("approval threshold = %v, want 2500",
+							links.params.PrimaryPaymentApprovalThresholdMinor)
+					}
+					if links.params.PrimaryPaymentApprovalCurrencyCode == nil ||
+						*links.params.PrimaryPaymentApprovalCurrencyCode != "USD" {
+						t.Errorf("approval currency = %v, want USD",
+							links.params.PrimaryPaymentApprovalCurrencyCode)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestValidateAuthorizationSettings(t *testing.T) {
+	tests := []struct {
+		name  string
+		input CreateParams
+		want  error
+	}{
+		{
+			name: "defaults primary approval mode to all",
+		},
+		{
+			name: "threshold mode requires threshold and currency",
+			input: CreateParams{
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeAboveThreshold,
+			},
+			want: ErrInvalidInput,
+		},
+		{
+			name: "rejects negative primary approval threshold",
+			input: CreateParams{
+				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
+				PrimaryPaymentApprovalThresholdMinor: int64Ptr(-1),
+				PrimaryPaymentApprovalCurrencyCode:   stringPtr("USD"),
+			},
+			want: ErrInvalidInput,
+		},
+		{
+			name: "rejects invalid approval currency",
+			input: CreateParams{
+				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
+				PrimaryPaymentApprovalThresholdMinor: int64Ptr(100),
+				PrimaryPaymentApprovalCurrencyCode:   stringPtr("usd"),
+			},
+			want: ErrInvalidInput,
+		},
+		{
+			name: "rejects partial delegate limits",
+			input: CreateParams{
+				MaxTxThresholdMinor: int64Ptr(100),
+			},
+			want: ErrInvalidInput,
+		},
+		{
+			name: "rejects negative delegate daily cap",
+			input: CreateParams{
+				MaxTxThresholdMinor: int64Ptr(100),
+				DailyCapMinor:       int64Ptr(-1),
+				LimitsCurrencyCode:  stringPtr("USD"),
+			},
+			want: ErrInvalidInput,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateAuthorizationSettings(&tt.input)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("validateAuthorizationSettings() error = %v, want %v", err, tt.want)
+			}
+			if tt.name == "defaults primary approval mode to all" &&
+				tt.input.PrimaryPaymentApprovalMode != authz.PrimaryPaymentApprovalModeAll {
+				t.Errorf("default approval mode = %q, want %q",
+					tt.input.PrimaryPaymentApprovalMode, authz.PrimaryPaymentApprovalModeAll)
 			}
 		})
 	}
 }
 
 func timePtr(value time.Time) *time.Time {
+	return &value
+}
+
+func int64Ptr(value int64) *int64 {
+	return &value
+}
+
+func stringPtr(value string) *string {
 	return &value
 }
 
