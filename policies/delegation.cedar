@@ -94,10 +94,7 @@ forbid (
     context.link.status == "active" &&
     context.now >= context.link.validFrom &&
     context.now <= context.link.validUntil &&
-    (
-        context.amount > context.link.maxTxThreshold ||
-        !context.recipientTrusted
-    )
+    context.amount > context.link.maxTxThreshold
 };
 
 @id("escalate_require_delegate_approval")
