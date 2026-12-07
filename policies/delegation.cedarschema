@@ -1,0 +1,60 @@
+entity User;
+
+entity DelegationLink = {
+    owner: User,
+    delegate: User,
+    status: String,
+    permissions: Set<String>,
+    validFrom: Long,
+    validUntil: Long,
+    maxTxThreshold: Long,
+    dailyCap: Long,
+};
+
+entity Account = {
+    owner: User
+};
+
+entity Payment = {
+    owner: User,
+    delegate: User,
+    initiatedBy: User,
+    status: String,
+    amount: Long
+};
+
+action "view_transactions" appliesTo {
+    principal: [User],
+    resource: [Account],
+    context: {
+        now: Long, // Current time
+        link: DelegationLink
+    }
+};
+
+action "initiate_payment" appliesTo {
+    principal: [User],
+    resource: [Account],
+    context: {
+        now: Long, // Current time
+        amount: Long, // Requested payment amount
+        dailySpent: Long, // Amount already spent today
+        recipientTrusted: Bool, // Whether the recipient passed server-side trust checks
+        link: DelegationLink
+    }
+};
+
+action "approve_payment" appliesTo {
+    principal: [User],
+    resource: [Payment],
+    context: {
+        now: Long, // Current time
+        link: DelegationLink
+    }
+};
+
+action "approve_delegate_payment" appliesTo {
+    principal: [User],
+    resource: [Payment],
+    context: {}
+};

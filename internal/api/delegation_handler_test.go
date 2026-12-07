@@ -73,12 +73,12 @@ func TestDelegationHandlerLink(t *testing.T) {
 	}{
 		{
 			name:       "requires session",
-			body:       `{"delegate_email":"delegate@example.com","permissions":["view_balance"]}`,
+			body:       `{"delegate_email":"delegate@example.com","permissions":["view_transactions"]}`,
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "rejects invalid session",
-			body:       `{"delegate_email":"delegate@example.com","permissions":["view_balance"]}`,
+			body:       `{"delegate_email":"delegate@example.com","permissions":["view_transactions"]}`,
 			cookie:     "invalid",
 			sessionErr: session.ErrInvalidSession,
 			wantStatus: http.StatusUnauthorized,
@@ -92,7 +92,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 		},
 		{
 			name:       "rejects unknown fields",
-			body:       `{"primary_user_id":"another-user","delegate_email":"delegate@example.com","permissions":["view_balance"]}`,
+			body:       `{"primary_user_id":"another-user","delegate_email":"delegate@example.com","permissions":["view_transactions"]}`,
 			cookie:     "valid",
 			sessionID:  "owner",
 			wantStatus: http.StatusBadRequest,
@@ -108,7 +108,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 		},
 		{
 			name:       "forbids users without owner role",
-			body:       `{"delegate_email":"delegate@example.com","permissions":["view_balance"]}`,
+			body:       `{"delegate_email":"delegate@example.com","permissions":["view_transactions"]}`,
 			cookie:     "valid",
 			sessionID:  "delegate",
 			createErr:  delegation.ErrUnauthorized,
@@ -117,7 +117,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 		},
 		{
 			name:       "creates link",
-			body:       `{"delegate_email":"delegate@example.com","permissions":["view_balance"],"valid_until":"2030-01-01T00:00:00Z"}`,
+			body:       `{"delegate_email":"delegate@example.com","permissions":["view_transactions"],"valid_until":"2030-01-01T00:00:00Z"}`,
 			cookie:     "valid",
 			sessionID:  "owner",
 			wantStatus: http.StatusCreated,
@@ -132,7 +132,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 				PrimaryUserID:  "owner",
 				DelegateUserID: "delegate",
 				Status:         "pending",
-				Permissions:    []string{"view_balance"},
+				Permissions:    []string{"view_transactions"},
 			}
 			sessions := &delegationTestSessions{userID: tt.sessionID, err: tt.sessionErr}
 			links := &delegationTestCreator{link: created, err: tt.createErr}
@@ -161,7 +161,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 				}
 				if links.params.DelegateEmail != "delegate@example.com" ||
 					len(links.params.Permissions) != 1 ||
-					links.params.Permissions[0] != "view_balance" ||
+					links.params.Permissions[0] != "view_transactions" ||
 					links.params.ValidUntil == nil {
 					t.Errorf("service params = %#v, want decoded request", links.params)
 				}
@@ -184,7 +184,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 		links := &delegationTestCreator{err: delegation.ErrDuplicateLink}
 		handler := NewDelegationHandler(sessions, links)
 		request := httptest.NewRequest(http.MethodPost, "/delegation-links",
-			strings.NewReader(`{"delegate_email":"delegate@example.com","permissions":["view_balance"]}`))
+			strings.NewReader(`{"delegate_email":"delegate@example.com","permissions":["view_transactions"]}`))
 		request.AddCookie(&http.Cookie{Name: "session", Value: "valid"})
 		recorder := httptest.NewRecorder()
 

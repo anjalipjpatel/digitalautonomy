@@ -96,12 +96,12 @@ func TestServiceCreate(t *testing.T) {
 			primaryID: owner.ID,
 			params: CreateParams{
 				DelegateEmail: " DELEGATE@example.com ",
-				Permissions:   []string{" view_balance ", "make_payment"},
+				Permissions:   []string{" view_transactions ", "initiate_payment"},
 				ValidUntil:    &until,
 			},
 			users:     map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
 			wantCalls: 1,
-			wantPerms: []string{"view_balance", "make_payment"},
+			wantPerms: []string{"view_transactions", "initiate_payment"},
 		},
 		{
 			name:      "rejects empty permissions",
@@ -115,7 +115,17 @@ func TestServiceCreate(t *testing.T) {
 			primaryID: owner.ID,
 			params: CreateParams{
 				DelegateEmail: delegate.Email,
-				Permissions:   []string{"view_balance", " view_balance "},
+				Permissions:   []string{"view_transactions", " view_transactions "},
+			},
+			users:   map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
+			wantErr: ErrInvalidInput,
+		},
+		{
+			name:      "rejects unsupported permission",
+			primaryID: owner.ID,
+			params: CreateParams{
+				DelegateEmail: delegate.Email,
+				Permissions:   []string{"view_balance"},
 			},
 			users:   map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
 			wantErr: ErrInvalidInput,
@@ -125,7 +135,7 @@ func TestServiceCreate(t *testing.T) {
 			primaryID: owner.ID,
 			params: CreateParams{
 				DelegateEmail: delegate.Email,
-				Permissions:   []string{"view_balance"},
+				Permissions:   []string{"view_transactions"},
 				ValidUntil:    timePtr(time.Now().Add(-time.Minute)),
 			},
 			users:   map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
@@ -136,7 +146,7 @@ func TestServiceCreate(t *testing.T) {
 			primaryID: owner.ID,
 			params: CreateParams{
 				DelegateEmail: owner.Email,
-				Permissions:   []string{"view_balance"},
+				Permissions:   []string{"view_transactions"},
 			},
 			users:   map[string]*user.User{owner.ID: owner},
 			wantErr: ErrInvalidInput,
@@ -146,7 +156,7 @@ func TestServiceCreate(t *testing.T) {
 			primaryID: delegate.ID,
 			params: CreateParams{
 				DelegateEmail: owner.Email,
-				Permissions:   []string{"view_balance"},
+				Permissions:   []string{"view_transactions"},
 			},
 			users:   map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
 			wantErr: ErrUnauthorized,
@@ -156,7 +166,7 @@ func TestServiceCreate(t *testing.T) {
 			primaryID: owner.ID,
 			params: CreateParams{
 				DelegateEmail: otherOwner.Email,
-				Permissions:   []string{"view_balance"},
+				Permissions:   []string{"view_transactions"},
 			},
 			users:   map[string]*user.User{owner.ID: owner, otherOwner.ID: otherOwner},
 			wantErr: ErrDelegateNotFound,
@@ -166,7 +176,7 @@ func TestServiceCreate(t *testing.T) {
 			primaryID: owner.ID,
 			params: CreateParams{
 				DelegateEmail: delegate.Email,
-				Permissions:   []string{"view_balance"},
+				Permissions:   []string{"view_transactions"},
 			},
 			users:   map[string]*user.User{owner.ID: owner},
 			wantErr: ErrDelegateNotFound,
@@ -176,7 +186,7 @@ func TestServiceCreate(t *testing.T) {
 			primaryID: owner.ID,
 			params: CreateParams{
 				DelegateEmail: delegate.Email,
-				Permissions:   []string{"view_balance"},
+				Permissions:   []string{"view_transactions"},
 			},
 			userErr: errors.New("database unavailable"),
 			wantErr: errors.New("database unavailable"),

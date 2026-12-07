@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"digitalautonomy/internal/authz"
 	"digitalautonomy/internal/user"
 
 	"github.com/jackc/pgx/v5"
@@ -57,7 +58,7 @@ func (s *Service) Create(ctx context.Context, primaryUserID string, params Creat
 	seen := make(map[string]struct{}, len(params.Permissions))
 	for _, permission := range params.Permissions {
 		permission = strings.TrimSpace(permission)
-		if permission == "" {
+		if !authz.IsKnownPermission(permission) {
 			return nil, ErrInvalidInput
 		}
 		if _, exists := seen[permission]; exists {
