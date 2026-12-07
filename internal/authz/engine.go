@@ -11,25 +11,29 @@ import (
 )
 
 var ErrInvalidPaymentInput = errors.New("invalid payment authorization input")
+var ErrInvalidPrimaryPaymentInput = errors.New("invalid primary payment authorization input")
 var ErrInvalidViewTransactionsInput = errors.New("invalid transaction-view authorization input")
 
 type DecisionOutcome string
 
 const (
-	OutcomeAllow                  DecisionOutcome = "ALLOW"
-	OutcomeRequirePrimaryApproval DecisionOutcome = "REQUIRE_PRIMARY_APPROVAL"
-	OutcomeBlock                  DecisionOutcome = "BLOCK"
+	OutcomeAllow                   DecisionOutcome = "ALLOW"
+	OutcomeRequirePrimaryApproval  DecisionOutcome = "REQUIRE_PRIMARY_APPROVAL"
+	OutcomeRequireDelegateApproval DecisionOutcome = "REQUIRE_DELEGATE_APPROVAL"
+	OutcomeBlock                   DecisionOutcome = "BLOCK"
 
-	policyDailyCapExceeded = "forbid_daily_cap_exceeded"
-	policyEscalateApproval = "escalate_require_primary_approval"
-)
+	policyDailyCapExceeded         = "forbid_daily_cap_exceeded"
+	policyEscalateApproval         = "escalate_require_primary_approval"
+	policyEscalateDelegateApproval = "escalate_require_delegate_approval"
 
-const (
 	// Status
 	LinkStatusPending = "pending"
 	LinkStatusActive  = "active"
 	LinkStatusRevoked = "revoked"
 	LinkStatusExpired = "expired"
+
+	PrimaryPaymentApprovalModeAll            = "all"
+	PrimaryPaymentApprovalModeAboveThreshold = "above_threshold"
 )
 
 type InitiatePaymentAuthorization struct {
@@ -48,6 +52,22 @@ type InitiatePaymentAuthorization struct {
 	MaxTxThreshold   int64
 	DailyCap         int64
 	RecipientTrusted bool
+}
+
+type PrimaryPaymentAuthorization struct {
+	PrimaryUserID     string
+	AccountOwnerID    string
+	AccountID         string
+	LinkID            string
+	LinkStatus        string
+	LinkOwnerID       string
+	LinkDelegateID    string
+	ValidFrom         int64
+	ValidUntil        int64
+	Now               int64
+	Amount            int64
+	ApprovalMode      string
+	ApprovalThreshold int64
 }
 
 type ViewTransactionsAuthorization struct {
@@ -227,6 +247,72 @@ func (e *Engine) EvaluatePayment(input InitiatePaymentAuthorization) (DecisionOu
 	}
 	if hasEscalationForbid {
 		return OutcomeRequirePrimaryApproval, nil
+	}
+	return OutcomeBlock, nil
+}
+
+func (e *Engine) EvaluatePrimaryPayment(input PrimaryPaymentAuthorization) (DecisionOutcome, error) {
+	if err := e.ensureInitialized(); err != nil {
+		return OutcomeBlock, err
+	}
+	if err := validatePrimaryPaymentAuthorization(input); err != nil {
+		return OutcomeBlock, err
+	}
+
+	primary := types.NewEntityUID("User", types.String(input.PrimaryUserID))
+	linkOwner := types.NewEntityUID("User", types.String(input.LinkOwnerID))
+	linkDelegate := types.NewEntityUID("User", types.String(input.LinkDelegateID))
+	accountOwner := types.NewEntityUID("User", types.String(input.AccountOwnerID))
+	account := types.NewEntityUID("Account", types.String(input.AccountID))
+	link := types.NewEntityUID("DelegationLink", types.String(input.LinkID))
+
+	entities := types.EntityMap{
+		primary:      {UID: primary},
+		linkOwner:    {UID: linkOwner},
+		linkDelegate: {UID: linkDelegate},
+		accountOwner: {UID: accountOwner},
+		account: {
+			UID: account,
+			Attributes: types.NewRecord(types.RecordMap{
+				"owner": accountOwner,
+			}),
+		},
+		link: {
+			UID: link,
+			Attributes: types.NewRecord(types.RecordMap{
+				"owner":                           linkOwner,
+				"delegate":                        linkDelegate,
+				"status":                          types.String(input.LinkStatus),
+				"validFrom":                       types.Long(input.ValidFrom),
+				"validUntil":                      types.Long(input.ValidUntil),
+				"primaryPaymentApprovalMode":      types.String(input.ApprovalMode),
+				"primaryPaymentApprovalThreshold": types.Long(input.ApprovalThreshold),
+			}),
+		},
+	}
+
+	request := types.Request{
+		Principal: primary,
+		Action:    types.NewEntityUID("Action", "initiate_primary_payment"),
+		Resource:  account,
+		Context: types.NewRecord(types.RecordMap{
+			"now":    types.Long(input.Now),
+			"amount": types.Long(input.Amount),
+			"link":   link,
+		}),
+	}
+
+	decision, diagnostic, err := e.authorize(request, entities)
+	if err != nil {
+		return OutcomeBlock, err
+	}
+	if decision == cedar.Allow {
+		return OutcomeAllow, nil
+	}
+	for _, reason := range diagnostic.Reasons {
+		if string(reason.PolicyID) == policyEscalateDelegateApproval {
+			return OutcomeRequireDelegateApproval, nil
+		}
 	}
 	return OutcomeBlock, nil
 }
@@ -436,6 +522,34 @@ func validateInitiatePayment(input InitiatePaymentAuthorization) error {
 	}
 	if input.Amount > int64(^uint64(0)>>1)-input.DailySpent {
 		return fmt.Errorf("%w: amount plus daily spending overflows Cedar Long", ErrInvalidPaymentInput)
+	}
+	return nil
+}
+
+func validatePrimaryPaymentAuthorization(input PrimaryPaymentAuthorization) error {
+	if strings.TrimSpace(input.PrimaryUserID) == "" ||
+		strings.TrimSpace(input.AccountOwnerID) == "" ||
+		strings.TrimSpace(input.AccountID) == "" ||
+		strings.TrimSpace(input.LinkID) == "" ||
+		strings.TrimSpace(input.LinkOwnerID) == "" ||
+		strings.TrimSpace(input.LinkDelegateID) == "" {
+		return fmt.Errorf("%w: entity IDs must not be empty", ErrInvalidPrimaryPaymentInput)
+	}
+	switch input.LinkStatus {
+	case LinkStatusPending, LinkStatusActive, LinkStatusRevoked, LinkStatusExpired:
+	default:
+		return fmt.Errorf("%w: unsupported delegation status %q", ErrInvalidPrimaryPaymentInput, input.LinkStatus)
+	}
+	switch input.ApprovalMode {
+	case PrimaryPaymentApprovalModeAll, PrimaryPaymentApprovalModeAboveThreshold:
+	default:
+		return fmt.Errorf("%w: unsupported approval mode %q", ErrInvalidPrimaryPaymentInput, input.ApprovalMode)
+	}
+	if input.ValidUntil < input.ValidFrom {
+		return fmt.Errorf("%w: validity end precedes validity start", ErrInvalidPrimaryPaymentInput)
+	}
+	if input.Amount < 0 || input.ApprovalThreshold < 0 {
+		return fmt.Errorf("%w: payment amount and approval threshold must not be negative", ErrInvalidPrimaryPaymentInput)
 	}
 	return nil
 }

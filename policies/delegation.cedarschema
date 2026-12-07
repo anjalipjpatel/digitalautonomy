@@ -9,6 +9,8 @@ entity DelegationLink = {
     validUntil: Long,
     maxTxThreshold: Long,
     dailyCap: Long,
+    primaryPaymentApprovalMode: String,
+    primaryPaymentApprovalThreshold: Long,
 };
 
 entity Account = {
@@ -40,6 +42,16 @@ action "initiate_payment" appliesTo {
         amount: Long, // Requested payment amount
         dailySpent: Long, // Amount already spent today
         recipientTrusted: Bool, // Whether the recipient passed server-side trust checks
+        link: DelegationLink
+    }
+};
+
+action "initiate_primary_payment" appliesTo {
+    principal: [User],
+    resource: [Account],
+    context: {
+        now: Long, // Current time
+        amount: Long, // Requested payment amount
         link: DelegationLink
     }
 };
