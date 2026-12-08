@@ -58,6 +58,11 @@ CREATE TABLE delegation_links (
             AND primary_payment_approval_currency_code IS NOT NULL
             AND primary_payment_approval_currency_code = 'GBP'
         )
+        OR (
+            primary_payment_approval_mode = 'none'
+            AND primary_payment_approval_threshold_minor IS NULL
+            AND primary_payment_approval_currency_code IS NULL
+        )
     ),
     CONSTRAINT unique_delegation UNIQUE (primary_user_id, delegate_user_id)
 );
