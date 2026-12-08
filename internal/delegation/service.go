@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"digitalautonomy/internal/authz"
+	"digitalautonomy/internal/payment"
 	"digitalautonomy/internal/user"
 
 	"github.com/jackc/pgx/v5"
@@ -116,9 +117,11 @@ func validateAuthorizationSettings(params *CreateParams) error {
 	case authz.PrimaryPaymentApprovalModeAboveThreshold:
 		if params.PrimaryPaymentApprovalThresholdMinor == nil ||
 			*params.PrimaryPaymentApprovalThresholdMinor < 0 ||
-			!isCurrencyCode(params.PrimaryPaymentApprovalCurrencyCode) {
+			(params.PrimaryPaymentApprovalCurrencyCode != nil &&
+				!isCurrencyCode(params.PrimaryPaymentApprovalCurrencyCode)) {
 			return ErrInvalidInput
 		}
+		params.PrimaryPaymentApprovalCurrencyCode = stringPointer(payment.CurrencyGBP)
 	default:
 		return ErrInvalidInput
 	}
@@ -132,14 +135,19 @@ func validateAuthorizationSettings(params *CreateParams) error {
 		params.DailyCapMinor == nil ||
 		*params.MaxTxThresholdMinor < 0 ||
 		*params.DailyCapMinor < 0 ||
-		!isCurrencyCode(params.LimitsCurrencyCode) {
+		(params.LimitsCurrencyCode != nil && !isCurrencyCode(params.LimitsCurrencyCode)) {
 		return ErrInvalidInput
 	}
+	params.LimitsCurrencyCode = stringPointer(payment.CurrencyGBP)
 	return nil
 }
 
 func isCurrencyCode(value *string) bool {
 	return value != nil && *value == "GBP"
+}
+
+func stringPointer(value string) *string {
+	return &value
 }
 
 func (s *Service) GetPendingForDelegate(ctx context.Context, delegateUserID string) ([]Link, error) {

@@ -69,7 +69,7 @@ const docTemplate = `{
                 "summary": "Create a delegation link",
                 "parameters": [
                     {
-                        "description": "Delegate email, permissions, and optional expiry",
+                        "description": "Delegate, permissions, expiry, and payment authorization settings in GBP pence",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -361,7 +361,7 @@ const docTemplate = `{
         },
         "/payments": {
             "post": {
-                "description": "Creates an internally approved or pending-review GBP payment after Cedar authorization.",
+                "description": "Creates an internally approved or pending-review payment after Cedar authorization.",
                 "consumes": [
                     "application/json"
                 ],
@@ -549,14 +549,26 @@ const docTemplate = `{
                 "permissions"
             ],
             "properties": {
+                "approval_mode": {
+                    "$ref": "#/definitions/delegation.ApprovalMode"
+                },
+                "daily_cap_minor": {
+                    "type": "integer"
+                },
                 "delegate_email": {
                     "type": "string"
+                },
+                "max_tx_threshold_minor": {
+                    "type": "integer"
                 },
                 "permissions": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "primary_payment_threshold_minor": {
+                    "type": "integer"
                 },
                 "valid_until": {
                     "type": "string"
@@ -613,6 +625,19 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "delegation.ApprovalMode": {
+            "type": "string",
+            "enum": [
+                "none",
+                "above_threshold",
+                "all"
+            ],
+            "x-enum-varnames": [
+                "ApprovalModeNone",
+                "ApprovalModeAboveThreshold",
+                "ApprovalModeAll"
+            ]
         },
         "delegation.Link": {
             "type": "object",

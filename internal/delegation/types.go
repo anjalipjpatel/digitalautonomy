@@ -2,6 +2,14 @@ package delegation
 
 import "time"
 
+type ApprovalMode string
+
+const (
+	ApprovalModeNone           ApprovalMode = "none"
+	ApprovalModeAboveThreshold ApprovalMode = "above_threshold"
+	ApprovalModeAll            ApprovalMode = "all"
+)
+
 type Link struct {
 	ID                                   string     `json:"id"`
 	PrimaryUserID                        string     `json:"primary_user_id"`
@@ -27,7 +35,7 @@ type CreateParams struct {
 	MaxTxThresholdMinor                  *int64
 	DailyCapMinor                        *int64
 	LimitsCurrencyCode                   *string
-	PrimaryPaymentApprovalMode           string
+	PrimaryPaymentApprovalMode           ApprovalMode
 	PrimaryPaymentApprovalThresholdMinor *int64
 	PrimaryPaymentApprovalCurrencyCode   *string
 }

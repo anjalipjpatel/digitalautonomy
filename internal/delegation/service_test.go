@@ -91,7 +91,7 @@ func TestServiceCreate(t *testing.T) {
 		wantErr   error
 		wantCalls int
 		wantPerms []string
-		wantMode  string
+		wantMode  ApprovalMode
 	}{
 		{
 			name:      "creates pending link with normalized permissions",
@@ -114,7 +114,6 @@ func TestServiceCreate(t *testing.T) {
 				Permissions:                          []string{"approve_payment"},
 				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
 				PrimaryPaymentApprovalThresholdMinor: int64Ptr(2500),
-				PrimaryPaymentApprovalCurrencyCode:   stringPtr("GBP"),
 			},
 			users:     map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
 			wantCalls: 1,
@@ -277,19 +276,37 @@ func TestServiceCreate(t *testing.T) {
 
 func TestValidateAuthorizationSettings(t *testing.T) {
 	tests := []struct {
-		name  string
-		input CreateParams
-		want  error
+		name                 string
+		input                CreateParams
+		want                 error
+		wantApprovalCurrency string
+		wantLimitsCurrency   string
 	}{
 		{
 			name: "defaults primary approval mode to all",
 		},
 		{
-			name: "threshold mode requires threshold and currency",
+			name: "threshold mode requires threshold",
 			input: CreateParams{
 				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeAboveThreshold,
 			},
 			want: ErrInvalidInput,
+		},
+		{
+			name: "threshold mode assumes GBP",
+			input: CreateParams{
+				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
+				PrimaryPaymentApprovalThresholdMinor: int64Ptr(100),
+			},
+			wantApprovalCurrency: "GBP",
+		},
+		{
+			name: "delegate limits assume GBP",
+			input: CreateParams{
+				MaxTxThresholdMinor: int64Ptr(100),
+				DailyCapMinor:       int64Ptr(500),
+			},
+			wantLimitsCurrency: "GBP",
 		},
 		{
 			name: "rejects negative primary approval threshold",
@@ -337,6 +354,17 @@ func TestValidateAuthorizationSettings(t *testing.T) {
 				tt.input.PrimaryPaymentApprovalMode != authz.PrimaryPaymentApprovalModeAll {
 				t.Errorf("default approval mode = %q, want %q",
 					tt.input.PrimaryPaymentApprovalMode, authz.PrimaryPaymentApprovalModeAll)
+			}
+			if tt.wantApprovalCurrency != "" &&
+				(tt.input.PrimaryPaymentApprovalCurrencyCode == nil ||
+					*tt.input.PrimaryPaymentApprovalCurrencyCode != tt.wantApprovalCurrency) {
+				t.Errorf("approval currency = %v, want %s",
+					tt.input.PrimaryPaymentApprovalCurrencyCode, tt.wantApprovalCurrency)
+			}
+			if tt.wantLimitsCurrency != "" &&
+				(tt.input.LimitsCurrencyCode == nil || *tt.input.LimitsCurrencyCode != tt.wantLimitsCurrency) {
+				t.Errorf("limits currency = %v, want %s",
+					tt.input.LimitsCurrencyCode, tt.wantLimitsCurrency)
 			}
 		})
 	}

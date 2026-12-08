@@ -123,6 +123,14 @@ func TestDelegationHandlerLink(t *testing.T) {
 			wantStatus: http.StatusCreated,
 			wantCalls:  1,
 		},
+		{
+			name:       "passes payment settings without client currency codes",
+			body:       `{"delegate_email":"delegate@example.com","permissions":["initiate_payment"],"approval_mode":"above_threshold","primary_payment_threshold_minor":2500,"max_tx_threshold_minor":5000,"daily_cap_minor":20000}`,
+			cookie:     "valid",
+			sessionID:  "owner",
+			wantStatus: http.StatusCreated,
+			wantCalls:  1,
+		},
 	}
 
 	for _, tt := range tests {
@@ -161,9 +169,21 @@ func TestDelegationHandlerLink(t *testing.T) {
 				}
 				if links.params.DelegateEmail != "delegate@example.com" ||
 					len(links.params.Permissions) != 1 ||
-					links.params.Permissions[0] != "view_transactions" ||
-					links.params.ValidUntil == nil {
+					links.params.Permissions[0] == "" {
 					t.Errorf("service params = %#v, want decoded request", links.params)
+				}
+				if tt.name == "passes payment settings without client currency codes" {
+					if links.params.PrimaryPaymentApprovalMode != delegation.ApprovalModeAboveThreshold ||
+						links.params.PrimaryPaymentApprovalThresholdMinor == nil ||
+						*links.params.PrimaryPaymentApprovalThresholdMinor != 2500 ||
+						links.params.MaxTxThresholdMinor == nil ||
+						*links.params.MaxTxThresholdMinor != 5000 ||
+						links.params.DailyCapMinor == nil ||
+						*links.params.DailyCapMinor != 20000 ||
+						links.params.LimitsCurrencyCode != nil ||
+						links.params.PrimaryPaymentApprovalCurrencyCode != nil {
+						t.Errorf("service payment settings = %#v, want decoded pence values with currency inferred downstream", links.params)
+					}
 				}
 				if got := recorder.Header().Get("Content-Type"); got != "application/json" {
 					t.Errorf("Content-Type = %q, want application/json", got)

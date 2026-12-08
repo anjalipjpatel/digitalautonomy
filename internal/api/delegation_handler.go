@@ -23,9 +23,13 @@ type delegationSessionValidator interface {
 }
 
 type createDelegationLinkRequest struct {
-	DelegateEmail string     `json:"delegate_email" binding:"required"`
-	Permissions   []string   `json:"permissions" binding:"required"`
-	ValidUntil    *time.Time `json:"valid_until"`
+	DelegateEmail                string                  `json:"delegate_email" binding:"required"`
+	Permissions                  []string                `json:"permissions" binding:"required"`
+	ValidUntil                   *time.Time              `json:"valid_until"`
+	ApprovalMode                 delegation.ApprovalMode `json:"approval_mode,omitempty"`
+	PrimaryPaymentThresholdMinor *int64                  `json:"primary_payment_threshold_minor"`
+	MaxTxThresholdMinor          *int64                  `json:"max_tx_threshold_minor"`
+	DailyCapMinor                *int64                  `json:"daily_cap_minor"`
 }
 
 type DelegationHandler struct {
@@ -43,7 +47,7 @@ func NewDelegationHandler(sessions delegationSessionValidator, links delegationC
 // @Tags delegation
 // @Accept json
 // @Produce json
-// @Param request body createDelegationLinkRequest true "Delegate email, permissions, and optional expiry"
+// @Param request body createDelegationLinkRequest true "Delegate, permissions, expiry, and payment authorisation settings in pence"
 // @Success 201 {object} delegation.Link "Delegation link created"
 // @Failure 400 {string} string "Invalid request"
 // @Failure 401 {string} string "Missing or invalid session"
@@ -71,10 +75,15 @@ func (h *DelegationHandler) Link(w http.ResponseWriter, r *http.Request) {
 	}
 
 	created, err := h.links.Create(r.Context(), primaryUserID, delegation.CreateParams{
-		DelegateEmail: req.DelegateEmail,
-		Permissions:   req.Permissions,
-		ValidUntil:    req.ValidUntil,
+		DelegateEmail:                        req.DelegateEmail,
+		Permissions:                          req.Permissions,
+		ValidUntil:                           req.ValidUntil,
+		MaxTxThresholdMinor:                  req.MaxTxThresholdMinor,
+		PrimaryPaymentApprovalMode:           req.ApprovalMode,
+		PrimaryPaymentApprovalThresholdMinor: req.PrimaryPaymentThresholdMinor,
+		DailyCapMinor:                        req.DailyCapMinor,
 	})
+
 	switch {
 	case errors.Is(err, delegation.ErrInvalidInput):
 		http.Error(w, "invalid delegation link details", http.StatusBadRequest)
