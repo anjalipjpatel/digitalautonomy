@@ -91,19 +91,21 @@ func TestServiceCreate(t *testing.T) {
 		wantErr   error
 		wantCalls int
 		wantPerms []string
-		wantMode  ApprovalMode
+		wantMode  authz.ApprovalMode
 	}{
 		{
 			name:      "creates pending link with normalized permissions",
 			primaryID: owner.ID,
 			params: CreateParams{
-				DelegateEmail: " DELEGATE@example.com ",
-				Permissions:   []string{" view_transactions ", "initiate_payment"},
-				ValidUntil:    &until,
+				DelegateEmail:       " DELEGATE@example.com ",
+				Permissions:         []string{" view_transactions ", "initiate_payment", " approve_payment "},
+				ValidUntil:          &until,
+				MaxTxThresholdMinor: int64Ptr(5000),
+				DailyCapMinor:       int64Ptr(20000),
 			},
 			users:     map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
 			wantCalls: 1,
-			wantPerms: []string{"view_transactions", "initiate_payment"},
+			wantPerms: []string{"view_transactions", "initiate_payment", "approve_payment"},
 			wantMode:  authz.PrimaryPaymentApprovalModeAll,
 		},
 		{
@@ -162,8 +164,9 @@ func TestServiceCreate(t *testing.T) {
 			name:      "rejects self delegation",
 			primaryID: owner.ID,
 			params: CreateParams{
-				DelegateEmail: owner.Email,
-				Permissions:   []string{"view_transactions"},
+				DelegateEmail:              owner.Email,
+				Permissions:                []string{"view_transactions"},
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
 			},
 			users:   map[string]*user.User{owner.ID: owner},
 			wantErr: ErrInvalidInput,
@@ -172,8 +175,9 @@ func TestServiceCreate(t *testing.T) {
 			name:      "only vulnerable owners can create links",
 			primaryID: delegate.ID,
 			params: CreateParams{
-				DelegateEmail: owner.Email,
-				Permissions:   []string{"view_transactions"},
+				DelegateEmail:              owner.Email,
+				Permissions:                []string{"view_transactions"},
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
 			},
 			users:   map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
 			wantErr: ErrUnauthorized,
@@ -182,8 +186,9 @@ func TestServiceCreate(t *testing.T) {
 			name:      "target must be a delegate",
 			primaryID: owner.ID,
 			params: CreateParams{
-				DelegateEmail: otherOwner.Email,
-				Permissions:   []string{"view_transactions"},
+				DelegateEmail:              otherOwner.Email,
+				Permissions:                []string{"view_transactions"},
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
 			},
 			users:   map[string]*user.User{owner.ID: owner, otherOwner.ID: otherOwner},
 			wantErr: ErrDelegateNotFound,
@@ -192,8 +197,9 @@ func TestServiceCreate(t *testing.T) {
 			name:      "unknown delegate",
 			primaryID: owner.ID,
 			params: CreateParams{
-				DelegateEmail: delegate.Email,
-				Permissions:   []string{"view_transactions"},
+				DelegateEmail:              delegate.Email,
+				Permissions:                []string{"view_transactions"},
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
 			},
 			users:   map[string]*user.User{owner.ID: owner},
 			wantErr: ErrDelegateNotFound,
@@ -202,8 +208,9 @@ func TestServiceCreate(t *testing.T) {
 			name:      "user lookup failure",
 			primaryID: owner.ID,
 			params: CreateParams{
-				DelegateEmail: delegate.Email,
-				Permissions:   []string{"view_transactions"},
+				DelegateEmail:              delegate.Email,
+				Permissions:                []string{"view_transactions"},
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
 			},
 			userErr: errors.New("database unavailable"),
 			wantErr: errors.New("database unavailable"),
@@ -284,11 +291,15 @@ func TestValidateAuthorizationSettings(t *testing.T) {
 	}{
 		{
 			name: "defaults primary approval mode to all",
+			input: CreateParams{
+				Permissions: []string{authz.PermissionApprovePayment},
+			},
 		},
 		{
 			name: "threshold mode requires threshold",
 			input: CreateParams{
 				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeAboveThreshold,
+				Permissions:                []string{authz.PermissionApprovePayment},
 			},
 			want: ErrInvalidInput,
 		},
@@ -297,48 +308,87 @@ func TestValidateAuthorizationSettings(t *testing.T) {
 			input: CreateParams{
 				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
 				PrimaryPaymentApprovalThresholdMinor: int64Ptr(100),
+				Permissions:                          []string{authz.PermissionApprovePayment},
 			},
 			wantApprovalCurrency: "GBP",
 		},
 		{
 			name: "delegate limits assume GBP",
 			input: CreateParams{
-				MaxTxThresholdMinor: int64Ptr(100),
-				DailyCapMinor:       int64Ptr(500),
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
+				Permissions:                []string{authz.PermissionInitiatePayment},
+				MaxTxThresholdMinor:        int64Ptr(100),
+				DailyCapMinor:              int64Ptr(500),
 			},
 			wantLimitsCurrency: "GBP",
+		},
+		{
+			name: "none mode does not require approval permission",
+			input: CreateParams{
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
+				Permissions:                []string{authz.PermissionViewTransactions},
+			},
+		},
+		{
+			name: "all mode requires approval permission",
+			input: CreateParams{
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeAll,
+				Permissions:                []string{authz.PermissionViewTransactions},
+			},
+			want: ErrInvalidPermissions,
+		},
+		{
+			name: "above-threshold mode requires approval permission",
+			input: CreateParams{
+				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
+				PrimaryPaymentApprovalThresholdMinor: int64Ptr(100),
+				Permissions:                          []string{authz.PermissionViewTransactions},
+			},
+			want: ErrInvalidPermissions,
+		},
+		{
+			name: "initiate permission requires limits",
+			input: CreateParams{
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
+				Permissions:                []string{authz.PermissionInitiatePayment},
+			},
+			want: ErrInvalidInput,
 		},
 		{
 			name: "rejects negative primary approval threshold",
 			input: CreateParams{
 				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
 				PrimaryPaymentApprovalThresholdMinor: int64Ptr(-1),
-				PrimaryPaymentApprovalCurrencyCode:   stringPtr("GBP"),
+				Permissions:                          []string{authz.PermissionApprovePayment},
 			},
 			want: ErrInvalidInput,
 		},
 		{
-			name: "rejects invalid approval currency",
+			name: "approval currency is always GBP",
 			input: CreateParams{
 				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
 				PrimaryPaymentApprovalThresholdMinor: int64Ptr(100),
+				Permissions:                          []string{authz.PermissionApprovePayment},
 				PrimaryPaymentApprovalCurrencyCode:   stringPtr("usd"),
 			},
-			want: ErrInvalidInput,
+			wantApprovalCurrency: "GBP",
 		},
 		{
 			name: "rejects partial delegate limits",
 			input: CreateParams{
-				MaxTxThresholdMinor: int64Ptr(100),
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
+				Permissions:                []string{authz.PermissionInitiatePayment},
+				MaxTxThresholdMinor:        int64Ptr(100),
 			},
 			want: ErrInvalidInput,
 		},
 		{
 			name: "rejects negative delegate daily cap",
 			input: CreateParams{
-				MaxTxThresholdMinor: int64Ptr(100),
-				DailyCapMinor:       int64Ptr(-1),
-				LimitsCurrencyCode:  stringPtr("GBP"),
+				PrimaryPaymentApprovalMode: authz.PrimaryPaymentApprovalModeNone,
+				Permissions:                []string{authz.PermissionInitiatePayment},
+				MaxTxThresholdMinor:        int64Ptr(100),
+				DailyCapMinor:              int64Ptr(-1),
 			},
 			want: ErrInvalidInput,
 		},

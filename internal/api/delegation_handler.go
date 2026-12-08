@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"digitalautonomy/internal/authz"
 	"digitalautonomy/internal/delegation"
 	"digitalautonomy/internal/session"
 	"encoding/json"
@@ -23,13 +24,13 @@ type delegationSessionValidator interface {
 }
 
 type createDelegationLinkRequest struct {
-	DelegateEmail                string                  `json:"delegate_email" binding:"required"`
-	Permissions                  []string                `json:"permissions" binding:"required"`
-	ValidUntil                   *time.Time              `json:"valid_until"`
-	ApprovalMode                 delegation.ApprovalMode `json:"approval_mode,omitempty"`
-	PrimaryPaymentThresholdMinor *int64                  `json:"primary_payment_threshold_minor"`
-	MaxTxThresholdMinor          *int64                  `json:"max_tx_threshold_minor"`
-	DailyCapMinor                *int64                  `json:"daily_cap_minor"`
+	DelegateEmail                string             `json:"delegate_email" binding:"required"`
+	Permissions                  []string           `json:"permissions" binding:"required"`
+	ValidUntil                   *time.Time         `json:"valid_until"`
+	ApprovalMode                 authz.ApprovalMode `json:"approval_mode,omitempty"`
+	PrimaryPaymentThresholdMinor *int64             `json:"primary_payment_threshold_minor"`
+	MaxTxThresholdMinor          *int64             `json:"max_tx_threshold_minor"`
+	DailyCapMinor                *int64             `json:"daily_cap_minor"`
 }
 
 type DelegationHandler struct {
@@ -96,6 +97,9 @@ func (h *DelegationHandler) Link(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, delegation.ErrDuplicateLink):
 		http.Error(w, "delegation link already exists", http.StatusConflict)
+		return
+	case errors.Is(err, delegation.ErrInvalidPermissions):
+		http.Error(w, "invalid permissions combination", http.StatusBadRequest)
 		return
 	case err != nil:
 		http.Error(w, "could not create delegation link", http.StatusInternalServerError)

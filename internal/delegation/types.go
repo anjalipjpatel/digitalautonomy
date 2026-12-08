@@ -1,13 +1,8 @@
 package delegation
 
-import "time"
-
-type ApprovalMode string
-
-const (
-	ApprovalModeNone           ApprovalMode = "none"
-	ApprovalModeAboveThreshold ApprovalMode = "above_threshold"
-	ApprovalModeAll            ApprovalMode = "all"
+import (
+	"digitalautonomy/internal/authz"
+	"time"
 )
 
 type Link struct {
@@ -35,7 +30,7 @@ type CreateParams struct {
 	MaxTxThresholdMinor                  *int64
 	DailyCapMinor                        *int64
 	LimitsCurrencyCode                   *string
-	PrimaryPaymentApprovalMode           ApprovalMode
+	PrimaryPaymentApprovalMode           authz.ApprovalMode
 	PrimaryPaymentApprovalThresholdMinor *int64
 	PrimaryPaymentApprovalCurrencyCode   *string
 }

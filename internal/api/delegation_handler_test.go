@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"digitalautonomy/internal/authz"
 	"digitalautonomy/internal/delegation"
 	"digitalautonomy/internal/session"
 )
@@ -173,7 +174,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 					t.Errorf("service params = %#v, want decoded request", links.params)
 				}
 				if tt.name == "passes payment settings without client currency codes" {
-					if links.params.PrimaryPaymentApprovalMode != delegation.ApprovalModeAboveThreshold ||
+					if links.params.PrimaryPaymentApprovalMode != authz.PrimaryPaymentApprovalModeAboveThreshold ||
 						links.params.PrimaryPaymentApprovalThresholdMinor == nil ||
 						*links.params.PrimaryPaymentApprovalThresholdMinor != 2500 ||
 						links.params.MaxTxThresholdMinor == nil ||

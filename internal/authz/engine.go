@@ -15,6 +15,7 @@ var ErrInvalidPrimaryPaymentInput = errors.New("invalid primary payment authoriz
 var ErrInvalidViewTransactionsInput = errors.New("invalid transaction-view authorization input")
 
 type DecisionOutcome string
+type ApprovalMode string
 
 const (
 	OutcomeAllow                   DecisionOutcome = "ALLOW"
@@ -32,8 +33,9 @@ const (
 	LinkStatusRevoked = "revoked"
 	LinkStatusExpired = "expired"
 
-	PrimaryPaymentApprovalModeAll            = "all"
-	PrimaryPaymentApprovalModeAboveThreshold = "above_threshold"
+	PrimaryPaymentApprovalModeNone           ApprovalMode = "none"
+	PrimaryPaymentApprovalModeAll            ApprovalMode = "all"
+	PrimaryPaymentApprovalModeAboveThreshold ApprovalMode = "above_threshold"
 )
 
 type InitiatePaymentAuthorization struct {
@@ -65,7 +67,7 @@ type PrimaryPaymentAuthorization struct {
 	ValidUntil        int64
 	Now               int64
 	Amount            int64
-	ApprovalMode      string
+	ApprovalMode      ApprovalMode
 	ApprovalThreshold int64
 }
 
@@ -539,7 +541,7 @@ func validatePrimaryPaymentAuthorization(input PrimaryPaymentAuthorization) erro
 		return fmt.Errorf("%w: unsupported delegation status %q", ErrInvalidPrimaryPaymentInput, input.LinkStatus)
 	}
 	switch input.ApprovalMode {
-	case PrimaryPaymentApprovalModeAll, PrimaryPaymentApprovalModeAboveThreshold:
+	case PrimaryPaymentApprovalModeAll, PrimaryPaymentApprovalModeAboveThreshold, PrimaryPaymentApprovalModeNone:
 	default:
 		return fmt.Errorf("%w: unsupported approval mode %q", ErrInvalidPrimaryPaymentInput, input.ApprovalMode)
 	}
