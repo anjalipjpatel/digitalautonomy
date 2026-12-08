@@ -37,21 +37,20 @@ const (
 )
 
 type InitiatePaymentAuthorization struct {
-	DelegateID       string
-	OwnerID          string
-	AccountOwnerID   string
-	AccountID        string
-	LinkID           string
-	LinkStatus       string
-	Permissions      []string
-	ValidFrom        int64
-	ValidUntil       int64
-	Now              int64
-	Amount           int64
-	DailySpent       int64
-	MaxTxThreshold   int64
-	DailyCap         int64
-	RecipientTrusted bool
+	DelegateID     string
+	OwnerID        string
+	AccountOwnerID string
+	AccountID      string
+	LinkID         string
+	LinkStatus     string
+	Permissions    []string
+	ValidFrom      int64
+	ValidUntil     int64
+	Now            int64
+	Amount         int64
+	DailySpent     int64
+	MaxTxThreshold int64
+	DailyCap       int64
 }
 
 type PrimaryPaymentAuthorization struct {
@@ -216,11 +215,10 @@ func (e *Engine) EvaluatePayment(input InitiatePaymentAuthorization) (DecisionOu
 		Action:    types.NewEntityUID("Action", "initiate_payment"),
 		Resource:  account,
 		Context: types.NewRecord(types.RecordMap{
-			"now":              types.Long(input.Now),
-			"amount":           types.Long(input.Amount),
-			"dailySpent":       types.Long(input.DailySpent),
-			"recipientTrusted": types.Boolean(input.RecipientTrusted),
-			"link":             link,
+			"now":        types.Long(input.Now),
+			"amount":     types.Long(input.Amount),
+			"dailySpent": types.Long(input.DailySpent),
+			"link":       link,
 		}),
 	}
 

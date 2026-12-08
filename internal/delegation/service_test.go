@@ -114,7 +114,7 @@ func TestServiceCreate(t *testing.T) {
 				Permissions:                          []string{"approve_payment"},
 				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
 				PrimaryPaymentApprovalThresholdMinor: int64Ptr(2500),
-				PrimaryPaymentApprovalCurrencyCode:   stringPtr("USD"),
+				PrimaryPaymentApprovalCurrencyCode:   stringPtr("GBP"),
 			},
 			users:     map[string]*user.User{owner.ID: owner, delegate.ID: delegate},
 			wantCalls: 1,
@@ -265,8 +265,8 @@ func TestServiceCreate(t *testing.T) {
 							links.params.PrimaryPaymentApprovalThresholdMinor)
 					}
 					if links.params.PrimaryPaymentApprovalCurrencyCode == nil ||
-						*links.params.PrimaryPaymentApprovalCurrencyCode != "USD" {
-						t.Errorf("approval currency = %v, want USD",
+						*links.params.PrimaryPaymentApprovalCurrencyCode != "GBP" {
+						t.Errorf("approval currency = %v, want GBP",
 							links.params.PrimaryPaymentApprovalCurrencyCode)
 					}
 				}
@@ -296,7 +296,7 @@ func TestValidateAuthorizationSettings(t *testing.T) {
 			input: CreateParams{
 				PrimaryPaymentApprovalMode:           authz.PrimaryPaymentApprovalModeAboveThreshold,
 				PrimaryPaymentApprovalThresholdMinor: int64Ptr(-1),
-				PrimaryPaymentApprovalCurrencyCode:   stringPtr("USD"),
+				PrimaryPaymentApprovalCurrencyCode:   stringPtr("GBP"),
 			},
 			want: ErrInvalidInput,
 		},
@@ -321,7 +321,7 @@ func TestValidateAuthorizationSettings(t *testing.T) {
 			input: CreateParams{
 				MaxTxThresholdMinor: int64Ptr(100),
 				DailyCapMinor:       int64Ptr(-1),
-				LimitsCurrencyCode:  stringPtr("USD"),
+				LimitsCurrencyCode:  stringPtr("GBP"),
 			},
 			want: ErrInvalidInput,
 		},
