@@ -71,6 +71,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 		createErr  error
 		wantStatus int
 		wantCalls  int
+		wantBody   string
 	}{
 		{
 			name:       "requires session",
@@ -106,6 +107,16 @@ func TestDelegationHandlerLink(t *testing.T) {
 			createErr:  delegation.ErrInvalidInput,
 			wantStatus: http.StatusBadRequest,
 			wantCalls:  1,
+		},
+		{
+			name:       "rejects invalid permissions combination",
+			body:       `{"delegate_email":"delegate@example.com","permissions":["view_transactions"],"approval_mode":"all"}`,
+			cookie:     "valid",
+			sessionID:  "owner",
+			createErr:  delegation.ErrInvalidPermissions,
+			wantStatus: http.StatusBadRequest,
+			wantCalls:  1,
+			wantBody:   "invalid permissions combination\n",
 		},
 		{
 			name:       "forbids users without owner role",
@@ -157,6 +168,9 @@ func TestDelegationHandlerLink(t *testing.T) {
 
 			if recorder.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d; body=%q", recorder.Code, tt.wantStatus, recorder.Body.String())
+			}
+			if tt.wantBody != "" && recorder.Body.String() != tt.wantBody {
+				t.Errorf("body = %q, want %q", recorder.Body.String(), tt.wantBody)
 			}
 			if links.calls != tt.wantCalls {
 				t.Fatalf("service called %d times, want %d", links.calls, tt.wantCalls)
