@@ -210,6 +210,38 @@ func TestInitiatePrimaryPaymentSelectsDelegate(t *testing.T) {
 	}
 }
 
+func TestInitiatePrimaryPaymentNoneModeNeedsNoDelegateApproval(t *testing.T) {
+	link := activeLink()
+	link.PrimaryPaymentApprovalMode = authz.PrimaryPaymentApprovalModeNone
+	link.PrimaryPaymentApprovalThresholdMinor = nil
+	link.PrimaryPaymentApprovalCurrencyCode = nil
+	link.Permissions = []string{authz.PermissionViewTransactions}
+	tx := &testTransaction{
+		accountOwnerID: "owner-1",
+		links:          []Delegation{link},
+	}
+	service := newTestService(t, tx)
+
+	created, err := service.Initiate(context.Background(), "owner-1", InitiateParams{
+		AccountID:        "account-1",
+		AmountPence:      1000,
+		RecipientName:    "Recipient",
+		RecipientAccount: "GB00TEST",
+	})
+	if err != nil {
+		t.Fatalf("Initiate() error = %v", err)
+	}
+	if created.Status != StatusApproved {
+		t.Errorf("Initiate() status = %q, want %q", created.Status, StatusApproved)
+	}
+	if created.DelegateID != nil {
+		t.Errorf("Initiate() delegate ID = %v, want nil", created.DelegateID)
+	}
+	if !tx.inserted || !tx.committed {
+		t.Errorf("inserted=%v committed=%v, want both true", tx.inserted, tx.committed)
+	}
+}
+
 func TestInitiatePrimaryPaymentNeedsDelegateSelectionWhenMultipleLinksExist(t *testing.T) {
 	first := activeLink()
 	second := activeLink()

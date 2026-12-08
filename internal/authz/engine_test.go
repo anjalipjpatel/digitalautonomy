@@ -214,6 +214,14 @@ func TestEvaluatePrimaryPayment(t *testing.T) {
 		wantErr error
 	}{
 		{
+			name: "none mode allows payment without delegate approval",
+			change: func(input *PrimaryPaymentAuthorization) {
+				input.ApprovalMode = PrimaryPaymentApprovalModeNone
+				input.Amount = 10
+			},
+			want: OutcomeAllow,
+		},
+		{
 			name: "all mode requires delegate approval",
 			change: func(input *PrimaryPaymentAuthorization) {
 				input.ApprovalMode = PrimaryPaymentApprovalModeAll
