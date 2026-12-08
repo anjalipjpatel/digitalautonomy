@@ -13,13 +13,17 @@ import (
 
 	_ "digitalautonomy/docs"
 	"digitalautonomy/internal/api"
+	"digitalautonomy/internal/authz"
 	"digitalautonomy/internal/delegation"
+	"digitalautonomy/internal/payment"
 	"digitalautonomy/internal/session"
 	"digitalautonomy/internal/user"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpSwagger "github.com/swaggo/http-swagger"
 )
+
+const DEFAULT_POLICY_PATH = "policies/delegation.cedar"
 
 func main() {
 
@@ -56,6 +60,16 @@ func main() {
 	authHandler := api.NewAuthHandler(userService, sessionService, secureCookies)
 	delegationService := delegation.NewService(delegation.NewRepository(pool), userService)
 	delegationHandler := api.NewDelegationHandler(sessionService, delegationService)
+	policyPath := os.Getenv("CEDAR_POLICY_PATH")
+	if policyPath == "" {
+		policyPath = DEFAULT_POLICY_PATH
+	}
+	policyEngine, err := authz.NewEngine(policyPath)
+	if err != nil {
+		log.Fatalf("could not load Cedar authorization policies: %v", err)
+	}
+	paymentService := payment.NewService(payment.NewRepository(pool), policyEngine)
+	paymentHandler := api.NewPaymentHandler(sessionService, paymentService)
 
 	mux := http.NewServeMux()
 	mux.Handle("/swagger/", httpSwagger.WrapHandler) // For Swagger UI
@@ -68,6 +82,8 @@ func main() {
 	mux.HandleFunc("GET /delegation-links", delegationHandler.List)
 	mux.HandleFunc("GET /delegation-links/pending", delegationHandler.Pending)
 	mux.HandleFunc("POST /delegation-links/{id}/accept", delegationHandler.Accept)
+	mux.HandleFunc("POST /payments", paymentHandler.Initiate)
+	mux.HandleFunc("POST /payments/{id}/approve", paymentHandler.Approve)
 
 	log.Println("Server running on port: " + port)
 	log.Fatal(http.ListenAndServe(":"+port, mux))

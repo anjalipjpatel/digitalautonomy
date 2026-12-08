@@ -352,6 +352,135 @@
                 }
             }
         },
+        "/payments": {
+            "post": {
+                "description": "Creates an internally approved or pending-review GBP payment after Cedar authorization.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Initiate a payment",
+                "parameters": [
+                    {
+                        "description": "Payment request in pence",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.initiatePaymentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Payment recorded",
+                        "schema": {
+                            "$ref": "#/definitions/payment.Payment"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid payment request",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid session",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Payment is not authorized",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "409": {
+                        "description": "Approval settings are not usable",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Could not initiate payment",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/payments/{id}/approve": {
+            "post": {
+                "description": "Approves a pending payment after checking the approver against the applicable Cedar policy.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "payments"
+                ],
+                "summary": "Approve a pending payment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Payment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Payment approved internally",
+                        "schema": {
+                            "$ref": "#/definitions/payment.Payment"
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid payment ID",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid session",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "Payment approval is not authorized",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "Payment not found",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "409": {
+                        "description": "Payment is no longer pending",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "500": {
+                        "description": "Could not approve payment",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/users": {
             "post": {
                 "description": "Creates a user account.",
@@ -444,6 +573,29 @@
                 }
             }
         },
+        "api.initiatePaymentRequest": {
+            "type": "object",
+            "properties": {
+                "account_id": {
+                    "type": "string"
+                },
+                "amount_pence": {
+                    "type": "integer"
+                },
+                "delegate_user_id": {
+                    "type": "string"
+                },
+                "recipient_account": {
+                    "type": "string"
+                },
+                "recipient_name": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                }
+            }
+        },
         "api.loginRequest": {
             "type": "object",
             "properties": {
@@ -458,17 +610,35 @@
         "delegation.Link": {
             "type": "object",
             "properties": {
+                "daily_cap_minor": {
+                    "type": "integer"
+                },
                 "delegate_user_id": {
                     "type": "string"
                 },
                 "id": {
                     "type": "string"
                 },
+                "limits_currency_code": {
+                    "type": "string"
+                },
+                "max_tx_threshold_minor": {
+                    "type": "integer"
+                },
                 "permissions": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "primary_payment_approval_currency_code": {
+                    "type": "string"
+                },
+                "primary_payment_approval_mode": {
+                    "type": "string"
+                },
+                "primary_payment_approval_threshold_minor": {
+                    "type": "integer"
                 },
                 "primary_user_id": {
                     "type": "string"
@@ -480,6 +650,47 @@
                     "type": "string"
                 },
                 "valid_until": {
+                    "type": "string"
+                }
+            }
+        },
+        "payment.Payment": {
+            "type": "object",
+            "properties": {
+                "account_id": {
+                    "type": "string"
+                },
+                "amount_pence": {
+                    "type": "integer"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "currency_code": {
+                    "type": "string"
+                },
+                "delegate_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "initiated_by_user_id": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "string"
+                },
+                "recipient_account": {
+                    "type": "string"
+                },
+                "recipient_name": {
+                    "type": "string"
+                },
+                "reference": {
+                    "type": "string"
+                },
+                "status": {
                     "type": "string"
                 }
             }
