@@ -41,7 +41,7 @@ CREATE TABLE delegation_links (
             max_tx_threshold_minor IS NOT NULL AND max_tx_threshold_minor >= 0
             AND daily_cap_minor IS NOT NULL AND daily_cap_minor >= 0
             AND limits_currency_code IS NOT NULL
-            AND limits_currency_code ~ '^[A-Z]{3}$'
+            AND limits_currency_code = 'GBP'
         )
     ),
     CONSTRAINT primary_payment_approval_settings_valid CHECK (
@@ -56,7 +56,7 @@ CREATE TABLE delegation_links (
             AND primary_payment_approval_threshold_minor IS NOT NULL
             AND primary_payment_approval_threshold_minor >= 0
             AND primary_payment_approval_currency_code IS NOT NULL
-            AND primary_payment_approval_currency_code ~ '^[A-Z]{3}$'
+            AND primary_payment_approval_currency_code = 'GBP'
         )
     ),
     CONSTRAINT unique_delegation UNIQUE (primary_user_id, delegate_user_id)
@@ -76,7 +76,7 @@ CREATE TABLE payments (
     owner_id UUID REFERENCES users(id) ON DELETE CASCADE,
     delegate_id UUID REFERENCES users(id) ON DELETE CASCADE,
     account_id UUID REFERENCES bank_accounts(id),
-    amount NUMERIC(12, 2) NOT NULL,
+    amount_pence BIGINT NOT NULL,
     currency_code VARCHAR(3),
     initiated_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     recipient_name VARCHAR(255) NOT NULL,
@@ -85,7 +85,10 @@ CREATE TABLE payments (
     status payment_status DEFAULT 'pending_review',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT payment_currency_code_valid CHECK (
-        currency_code IS NULL OR currency_code ~ '^[A-Z]{3}$'
+        currency_code IS NULL OR currency_code = 'GBP'
+    ),
+    CONSTRAINT payment_amount_pence_nonnegative CHECK (
+        amount_pence >= 0
     ),
     CONSTRAINT payment_initiator_is_participant CHECK (
         initiated_by_user_id IS NULL
@@ -96,6 +99,9 @@ CREATE TABLE payments (
         initiated_by_user_id IS NULL OR currency_code IS NOT NULL
     )
 );
+
+CREATE INDEX payments_daily_spend_lookup
+    ON payments (owner_id, delegate_id, created_at, status);
 
 CREATE TABLE audits (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

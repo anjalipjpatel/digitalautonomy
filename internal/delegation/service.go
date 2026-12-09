@@ -139,15 +139,7 @@ func validateAuthorizationSettings(params *CreateParams) error {
 }
 
 func isCurrencyCode(value *string) bool {
-	if value == nil || len(*value) != 3 {
-		return false
-	}
-	for _, char := range *value {
-		if char < 'A' || char > 'Z' {
-			return false
-		}
-	}
-	return true
+	return value != nil && *value == "GBP"
 }
 
 func (s *Service) GetPendingForDelegate(ctx context.Context, delegateUserID string) ([]Link, error) {

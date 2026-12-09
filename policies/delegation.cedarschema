@@ -41,7 +41,6 @@ action "initiate_payment" appliesTo {
         now: Long, // Current time
         amount: Long, // Requested payment amount
         dailySpent: Long, // Amount already spent today
-        recipientTrusted: Bool, // Whether the recipient passed server-side trust checks
         link: DelegationLink
     }
 };

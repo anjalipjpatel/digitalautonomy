@@ -107,26 +107,16 @@ func TestEvaluatePayment(t *testing.T) {
 			want: OutcomeBlock,
 		},
 		{
-			name: "untrusted recipient requires primary approval below transaction threshold",
-			change: func(input *InitiatePaymentAuthorization) {
-				input.Amount = 50
-				input.RecipientTrusted = false
-			},
-			want: OutcomeRequirePrimaryApproval,
-		},
-		{
-			name: "trusted recipient above transaction threshold requires primary approval",
+			name: "amount above transaction threshold requires primary approval",
 			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 101
-				input.RecipientTrusted = true
 			},
 			want: OutcomeRequirePrimaryApproval,
 		},
 		{
-			name: "trusted recipient at transaction threshold is allowed",
+			name: "amount at transaction threshold is allowed",
 			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 100
-				input.RecipientTrusted = true
 			},
 			want: OutcomeAllow,
 		},
@@ -135,7 +125,6 @@ func TestEvaluatePayment(t *testing.T) {
 			change: func(input *InitiatePaymentAuthorization) {
 				input.Amount = 101
 				input.DailySpent = 900
-				input.RecipientTrusted = false
 			},
 			want: OutcomeBlock,
 		},
@@ -185,21 +174,20 @@ func TestEvaluatePayment(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			input := InitiatePaymentAuthorization{
-				DelegateID:       "delegate-1",
-				OwnerID:          "owner-1",
-				AccountOwnerID:   "owner-1",
-				AccountID:        "account-1",
-				LinkID:           "link-1",
-				LinkStatus:       LinkStatusActive,
-				Permissions:      []string{PermissionViewTransactions, PermissionInitiatePayment},
-				ValidFrom:        100,
-				ValidUntil:       200,
-				MaxTxThreshold:   100,
-				DailyCap:         1000,
-				Now:              150,
-				Amount:           50,
-				DailySpent:       200,
-				RecipientTrusted: true,
+				DelegateID:     "delegate-1",
+				OwnerID:        "owner-1",
+				AccountOwnerID: "owner-1",
+				AccountID:      "account-1",
+				LinkID:         "link-1",
+				LinkStatus:     LinkStatusActive,
+				Permissions:    []string{PermissionViewTransactions, PermissionInitiatePayment},
+				ValidFrom:      100,
+				ValidUntil:     200,
+				MaxTxThreshold: 100,
+				DailyCap:       1000,
+				Now:            150,
+				Amount:         50,
+				DailySpent:     200,
 			}
 			if tt.change != nil {
 				tt.change(&input)
