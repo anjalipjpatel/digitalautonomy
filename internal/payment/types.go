@@ -1,6 +1,9 @@
 package payment
 
-import "time"
+import (
+	"digitalautonomy/internal/authz"
+	"time"
+)
 
 const (
 	CurrencyGBP         = "GBP"
@@ -46,7 +49,7 @@ type Delegation struct {
 	MaxTxThresholdMinor                  *int64
 	DailyCapMinor                        *int64
 	LimitsCurrencyCode                   *string
-	PrimaryPaymentApprovalMode           string
+	PrimaryPaymentApprovalMode           authz.ApprovalMode
 	PrimaryPaymentApprovalThresholdMinor *int64
 	PrimaryPaymentApprovalCurrencyCode   *string
 }

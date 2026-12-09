@@ -69,7 +69,8 @@ permit (
     context.now <= context.link.validUntil &&
     (
         context.link.primaryPaymentApprovalMode == "all" ||
-        context.link.primaryPaymentApprovalMode == "above_threshold"
+        context.link.primaryPaymentApprovalMode == "above_threshold" ||
+        context.link.primaryPaymentApprovalMode == "none"
     )
 };
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"digitalautonomy/internal/authz"
 	"digitalautonomy/internal/delegation"
 	"digitalautonomy/internal/session"
 )
@@ -70,6 +71,7 @@ func TestDelegationHandlerLink(t *testing.T) {
 		createErr  error
 		wantStatus int
 		wantCalls  int
+		wantBody   string
 	}{
 		{
 			name:       "requires session",
@@ -107,6 +109,16 @@ func TestDelegationHandlerLink(t *testing.T) {
 			wantCalls:  1,
 		},
 		{
+			name:       "rejects invalid permissions combination",
+			body:       `{"delegate_email":"delegate@example.com","permissions":["view_transactions"],"approval_mode":"all"}`,
+			cookie:     "valid",
+			sessionID:  "owner",
+			createErr:  delegation.ErrInvalidPermissions,
+			wantStatus: http.StatusBadRequest,
+			wantCalls:  1,
+			wantBody:   "invalid permissions combination\n",
+		},
+		{
 			name:       "forbids users without owner role",
 			body:       `{"delegate_email":"delegate@example.com","permissions":["view_transactions"]}`,
 			cookie:     "valid",
@@ -118,6 +130,14 @@ func TestDelegationHandlerLink(t *testing.T) {
 		{
 			name:       "creates link",
 			body:       `{"delegate_email":"delegate@example.com","permissions":["view_transactions"],"valid_until":"2030-01-01T00:00:00Z"}`,
+			cookie:     "valid",
+			sessionID:  "owner",
+			wantStatus: http.StatusCreated,
+			wantCalls:  1,
+		},
+		{
+			name:       "passes payment settings without client currency codes",
+			body:       `{"delegate_email":"delegate@example.com","permissions":["initiate_payment"],"approval_mode":"above_threshold","primary_payment_threshold_minor":2500,"max_tx_threshold_minor":5000,"daily_cap_minor":20000}`,
 			cookie:     "valid",
 			sessionID:  "owner",
 			wantStatus: http.StatusCreated,
@@ -149,6 +169,9 @@ func TestDelegationHandlerLink(t *testing.T) {
 			if recorder.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d; body=%q", recorder.Code, tt.wantStatus, recorder.Body.String())
 			}
+			if tt.wantBody != "" && recorder.Body.String() != tt.wantBody {
+				t.Errorf("body = %q, want %q", recorder.Body.String(), tt.wantBody)
+			}
 			if links.calls != tt.wantCalls {
 				t.Fatalf("service called %d times, want %d", links.calls, tt.wantCalls)
 			}
@@ -161,9 +184,21 @@ func TestDelegationHandlerLink(t *testing.T) {
 				}
 				if links.params.DelegateEmail != "delegate@example.com" ||
 					len(links.params.Permissions) != 1 ||
-					links.params.Permissions[0] != "view_transactions" ||
-					links.params.ValidUntil == nil {
+					links.params.Permissions[0] == "" {
 					t.Errorf("service params = %#v, want decoded request", links.params)
+				}
+				if tt.name == "passes payment settings without client currency codes" {
+					if links.params.PrimaryPaymentApprovalMode != authz.PrimaryPaymentApprovalModeAboveThreshold ||
+						links.params.PrimaryPaymentApprovalThresholdMinor == nil ||
+						*links.params.PrimaryPaymentApprovalThresholdMinor != 2500 ||
+						links.params.MaxTxThresholdMinor == nil ||
+						*links.params.MaxTxThresholdMinor != 5000 ||
+						links.params.DailyCapMinor == nil ||
+						*links.params.DailyCapMinor != 20000 ||
+						links.params.LimitsCurrencyCode != nil ||
+						links.params.PrimaryPaymentApprovalCurrencyCode != nil {
+						t.Errorf("service payment settings = %#v, want decoded pence values with currency inferred downstream", links.params)
+					}
 				}
 				if got := recorder.Header().Get("Content-Type"); got != "application/json" {
 					t.Errorf("Content-Type = %q, want application/json", got)

@@ -56,7 +56,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Creates a pending delegation link from the authenticated primary user to a delegate identified by email.",
+                "description": "Creates a pending delegation link from the authenticated primary user to a delegate identified by email. Approval mode defaults to all: none requires no delegate co-sign, all requires approval for every primary payment, and above_threshold requires approval only when the amount exceeds primary_payment_threshold_minor. Monetary thresholds and limits are in GBP pence. The initiate_payment permission requires both max_tx_threshold_minor and daily_cap_minor.",
                 "consumes": [
                     "application/json"
                 ],
@@ -69,7 +69,7 @@ const docTemplate = `{
                 "summary": "Create a delegation link",
                 "parameters": [
                     {
-                        "description": "Delegate email, permissions, and optional expiry",
+                        "description": "Delegate, permissions, expiry, and payment authorisation settings",
                         "name": "request",
                         "in": "body",
                         "required": true,
@@ -86,7 +86,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Invalid request",
+                        "description": "Invalid request or permissions combination",
                         "schema": {
                             "type": "string"
                         }
@@ -361,7 +361,7 @@ const docTemplate = `{
         },
         "/payments": {
             "post": {
-                "description": "Creates an internally approved or pending-review GBP payment after Cedar authorization.",
+                "description": "Creates an internally approved or pending-review payment after Cedar authorization.",
                 "consumes": [
                     "application/json"
                 ],
@@ -549,14 +549,34 @@ const docTemplate = `{
                 "permissions"
             ],
             "properties": {
+                "approval_mode": {
+                    "description": "Defaults to all. none skips delegate co-signing; all requires it for every primary payment; above_threshold requires it only above the configured threshold.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/authz.ApprovalMode"
+                        }
+                    ]
+                },
+                "daily_cap_minor": {
+                    "description": "Required together with max_tx_threshold_minor when permissions includes initiate_payment. Amounts are in GBP pence.",
+                    "type": "integer"
+                },
                 "delegate_email": {
                     "type": "string"
+                },
+                "max_tx_threshold_minor": {
+                    "description": "Required together with daily_cap_minor when permissions includes initiate_payment. Amounts are in GBP pence.",
+                    "type": "integer"
                 },
                 "permissions": {
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
+                },
+                "primary_payment_threshold_minor": {
+                    "description": "Required when approval_mode is above_threshold. Amounts are in GBP pence.",
+                    "type": "integer"
                 },
                 "valid_until": {
                     "type": "string"
@@ -613,6 +633,19 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "authz.ApprovalMode": {
+            "type": "string",
+            "enum": [
+                "none",
+                "all",
+                "above_threshold"
+            ],
+            "x-enum-varnames": [
+                "PrimaryPaymentApprovalModeNone",
+                "PrimaryPaymentApprovalModeAll",
+                "PrimaryPaymentApprovalModeAboveThreshold"
+            ]
         },
         "delegation.Link": {
             "type": "object",

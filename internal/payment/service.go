@@ -104,7 +104,6 @@ func (s *Service) Initiate(ctx context.Context, actorID string, params InitiateP
 			return Payment{}, err
 		}
 
-		payment.DelegateID = stringPointer(link.DelegateUserID)
 		outcome, err := s.engine.EvaluatePrimaryPayment(authz.PrimaryPaymentAuthorization{
 			PrimaryUserID:     actorID,
 			AccountOwnerID:    accountOwnerID,
@@ -131,6 +130,7 @@ func (s *Service) Initiate(ctx context.Context, actorID string, params InitiateP
 				return Payment{}, ErrApprovalUnavailable
 			}
 			payment.Status = StatusPendingReview
+			payment.DelegateID = stringPointer(link.DelegateUserID)
 		default:
 			return Payment{}, ErrForbidden
 		}
@@ -326,6 +326,10 @@ func validatePrimaryApprovalSettings(link Delegation) error {
 			*link.PrimaryPaymentApprovalThresholdMinor >= 0 &&
 			link.PrimaryPaymentApprovalCurrencyCode != nil &&
 			*link.PrimaryPaymentApprovalCurrencyCode == CurrencyGBP {
+			return nil
+		}
+	case authz.PrimaryPaymentApprovalModeNone:
+		if link.PrimaryPaymentApprovalThresholdMinor == nil {
 			return nil
 		}
 	}

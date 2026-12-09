@@ -1,6 +1,9 @@
 package delegation
 
-import "time"
+import (
+	"digitalautonomy/internal/authz"
+	"time"
+)
 
 type Link struct {
 	ID                                   string     `json:"id"`
@@ -27,7 +30,7 @@ type CreateParams struct {
 	MaxTxThresholdMinor                  *int64
 	DailyCapMinor                        *int64
 	LimitsCurrencyCode                   *string
-	PrimaryPaymentApprovalMode           string
+	PrimaryPaymentApprovalMode           authz.ApprovalMode
 	PrimaryPaymentApprovalThresholdMinor *int64
 	PrimaryPaymentApprovalCurrencyCode   *string
 }

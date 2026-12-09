@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"digitalautonomy/internal/authz"
 	"digitalautonomy/internal/delegation"
 	"digitalautonomy/internal/session"
 	"encoding/json"
@@ -26,6 +27,14 @@ type createDelegationLinkRequest struct {
 	DelegateEmail string     `json:"delegate_email" binding:"required"`
 	Permissions   []string   `json:"permissions" binding:"required"`
 	ValidUntil    *time.Time `json:"valid_until"`
+	// Defaults to all. none skips delegate co-signing; all requires it for every primary payment; above_threshold requires it only above the configured threshold.
+	ApprovalMode authz.ApprovalMode `json:"approval_mode,omitempty"`
+	// Required when approval_mode is above_threshold. Amounts are in GBP pence.
+	PrimaryPaymentThresholdMinor *int64 `json:"primary_payment_threshold_minor"`
+	// Required together with daily_cap_minor when permissions includes initiate_payment. Amounts are in GBP pence.
+	MaxTxThresholdMinor *int64 `json:"max_tx_threshold_minor"`
+	// Required together with max_tx_threshold_minor when permissions includes initiate_payment. Amounts are in GBP pence.
+	DailyCapMinor *int64 `json:"daily_cap_minor"`
 }
 
 type DelegationHandler struct {
@@ -39,13 +48,13 @@ func NewDelegationHandler(sessions delegationSessionValidator, links delegationC
 
 // Link godoc
 // @Summary Create a delegation link
-// @Description Creates a pending delegation link from the authenticated primary user to a delegate identified by email.
+// @Description Creates a pending delegation link from the authenticated primary user to a delegate identified by email. Approval mode defaults to all: none requires no delegate co-sign, all requires approval for every primary payment, and above_threshold requires approval only when the amount exceeds primary_payment_threshold_minor. Monetary thresholds and limits are in GBP pence. The initiate_payment permission requires both max_tx_threshold_minor and daily_cap_minor.
 // @Tags delegation
 // @Accept json
 // @Produce json
-// @Param request body createDelegationLinkRequest true "Delegate email, permissions, and optional expiry"
+// @Param request body createDelegationLinkRequest true "Delegate, permissions, expiry, and payment authorisation settings"
 // @Success 201 {object} delegation.Link "Delegation link created"
-// @Failure 400 {string} string "Invalid request"
+// @Failure 400 {string} string "Invalid request or permissions combination"
 // @Failure 401 {string} string "Missing or invalid session"
 // @Failure 403 {string} string "User is not allowed to create delegation links"
 // @Failure 404 {string} string "Delegate not found"
@@ -71,10 +80,15 @@ func (h *DelegationHandler) Link(w http.ResponseWriter, r *http.Request) {
 	}
 
 	created, err := h.links.Create(r.Context(), primaryUserID, delegation.CreateParams{
-		DelegateEmail: req.DelegateEmail,
-		Permissions:   req.Permissions,
-		ValidUntil:    req.ValidUntil,
+		DelegateEmail:                        req.DelegateEmail,
+		Permissions:                          req.Permissions,
+		ValidUntil:                           req.ValidUntil,
+		MaxTxThresholdMinor:                  req.MaxTxThresholdMinor,
+		PrimaryPaymentApprovalMode:           req.ApprovalMode,
+		PrimaryPaymentApprovalThresholdMinor: req.PrimaryPaymentThresholdMinor,
+		DailyCapMinor:                        req.DailyCapMinor,
 	})
+
 	switch {
 	case errors.Is(err, delegation.ErrInvalidInput):
 		http.Error(w, "invalid delegation link details", http.StatusBadRequest)
@@ -87,6 +101,9 @@ func (h *DelegationHandler) Link(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, delegation.ErrDuplicateLink):
 		http.Error(w, "delegation link already exists", http.StatusConflict)
+		return
+	case errors.Is(err, delegation.ErrInvalidPermissions):
+		http.Error(w, "invalid permissions combination", http.StatusBadRequest)
 		return
 	case err != nil:
 		http.Error(w, "could not create delegation link", http.StatusInternalServerError)
