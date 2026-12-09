@@ -28,6 +28,37 @@ CREATE TABLE delegation_links (
     valid_until TIMESTAMP WITH TIME ZONE,
     status delegation_status,
     permissions TEXT[] NOT NULL DEFAULT '{}',
+    max_tx_threshold_minor BIGINT,
+    daily_cap_minor BIGINT,
+    limits_currency_code VARCHAR(3),
+    primary_payment_approval_mode TEXT NOT NULL DEFAULT 'all',
+    primary_payment_approval_threshold_minor BIGINT,
+    primary_payment_approval_currency_code VARCHAR(3),
+    CONSTRAINT delegation_limits_nonnegative CHECK (
+        (max_tx_threshold_minor IS NULL AND daily_cap_minor IS NULL AND limits_currency_code IS NULL)
+        OR
+        (
+            max_tx_threshold_minor IS NOT NULL AND max_tx_threshold_minor >= 0
+            AND daily_cap_minor IS NOT NULL AND daily_cap_minor >= 0
+            AND limits_currency_code IS NOT NULL
+            AND limits_currency_code ~ '^[A-Z]{3}$'
+        )
+    ),
+    CONSTRAINT primary_payment_approval_settings_valid CHECK (
+        (
+            primary_payment_approval_mode = 'all'
+            AND primary_payment_approval_threshold_minor IS NULL
+            AND primary_payment_approval_currency_code IS NULL
+        )
+        OR
+        (
+            primary_payment_approval_mode = 'above_threshold'
+            AND primary_payment_approval_threshold_minor IS NOT NULL
+            AND primary_payment_approval_threshold_minor >= 0
+            AND primary_payment_approval_currency_code IS NOT NULL
+            AND primary_payment_approval_currency_code ~ '^[A-Z]{3}$'
+        )
+    ),
     CONSTRAINT unique_delegation UNIQUE (primary_user_id, delegate_user_id)
 );
 
@@ -46,11 +77,24 @@ CREATE TABLE payments (
     delegate_id UUID REFERENCES users(id) ON DELETE CASCADE,
     account_id UUID REFERENCES bank_accounts(id),
     amount NUMERIC(12, 2) NOT NULL,
+    currency_code VARCHAR(3),
+    initiated_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
     recipient_name VARCHAR(255) NOT NULL,
     recipient_account VARCHAR(255) NOT NULL,
     reference VARCHAR(255),
     status payment_status DEFAULT 'pending_review',
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT payment_currency_code_valid CHECK (
+        currency_code IS NULL OR currency_code ~ '^[A-Z]{3}$'
+    ),
+    CONSTRAINT payment_initiator_is_participant CHECK (
+        initiated_by_user_id IS NULL
+        OR initiated_by_user_id = owner_id
+        OR initiated_by_user_id = delegate_id
+    ),
+    CONSTRAINT payment_currency_required_for_initiator CHECK (
+        initiated_by_user_id IS NULL OR currency_code IS NOT NULL
+    )
 );
 
 CREATE TABLE audits (

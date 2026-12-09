@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 //go:embed queries/create_delegation_link.sql
@@ -41,24 +42,19 @@ func NewRepository(db repositoryDB) *Repository {
 }
 
 func (r *Repository) Create(ctx context.Context, params CreateParams) (*Link, error) {
-	var created Link
-	var status string
-
-	err := r.db.QueryRow(ctx, queryCreateDelegationLink, pgx.NamedArgs{
-		"primary_user_id":  params.PrimaryUserID,
-		"delegate_user_id": params.DelegateUserID,
-		"valid_until":      params.ValidUntil,
-		"status":           "pending",
-		"permissions":      params.Permissions,
-	}).Scan(
-		&created.ID,
-		&created.PrimaryUserID,
-		&created.DelegateUserID,
-		&created.ValidFrom,
-		&created.ValidUntil,
-		&status,
-		&created.Permissions,
-	)
+	created, err := scanLink(r.db.QueryRow(ctx, queryCreateDelegationLink, pgx.NamedArgs{
+		"primary_user_id":               params.PrimaryUserID,
+		"delegate_user_id":              params.DelegateUserID,
+		"valid_until":                   params.ValidUntil,
+		"status":                        "pending",
+		"permissions":                   params.Permissions,
+		"max_tx_threshold_minor":        params.MaxTxThresholdMinor,
+		"daily_cap_minor":               params.DailyCapMinor,
+		"limits_currency_code":          params.LimitsCurrencyCode,
+		"primary_payment_approval_mode": params.PrimaryPaymentApprovalMode,
+		"primary_payment_approval_threshold_minor": params.PrimaryPaymentApprovalThresholdMinor,
+		"primary_payment_approval_currency_code":   params.PrimaryPaymentApprovalCurrencyCode,
+	}))
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -67,7 +63,6 @@ func (r *Repository) Create(ctx context.Context, params CreateParams) (*Link, er
 		return nil, fmt.Errorf("creating delegation link: %w", err)
 	}
 
-	created.Status = status
 	return &created, nil
 }
 
@@ -118,28 +113,16 @@ func (r *Repository) GetForUser(ctx context.Context, userID string) ([]Link, err
 }
 
 func (r *Repository) Accept(ctx context.Context, delegateUserID, linkID string) (*Link, error) {
-	var link Link
-	var status string
-
-	err := r.db.QueryRow(ctx, queryAcceptDelegationLink, pgx.NamedArgs{
+	link, err := scanLink(r.db.QueryRow(ctx, queryAcceptDelegationLink, pgx.NamedArgs{
 		"id":               linkID,
 		"delegate_user_id": delegateUserID,
-	}).Scan(
-		&link.ID,
-		&link.PrimaryUserID,
-		&link.DelegateUserID,
-		&link.ValidFrom,
-		&link.ValidUntil,
-		&status,
-		&link.Permissions,
-	)
+	}))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrLinkNotFound
 		}
 		return nil, fmt.Errorf("accepting delegation link: %w", err)
 	}
-	link.Status = status
 	return &link, nil
 }
 
@@ -150,6 +133,11 @@ type rowScanner interface {
 func scanLink(row rowScanner) (Link, error) {
 	var link Link
 	var status string
+	var maxTxThreshold pgtype.Int8
+	var dailyCap pgtype.Int8
+	var limitsCurrencyCode pgtype.Text
+	var approvalThreshold pgtype.Int8
+	var approvalCurrencyCode pgtype.Text
 	err := row.Scan(
 		&link.ID,
 		&link.PrimaryUserID,
@@ -158,7 +146,28 @@ func scanLink(row rowScanner) (Link, error) {
 		&link.ValidUntil,
 		&status,
 		&link.Permissions,
+		&maxTxThreshold,
+		&dailyCap,
+		&limitsCurrencyCode,
+		&link.PrimaryPaymentApprovalMode,
+		&approvalThreshold,
+		&approvalCurrencyCode,
 	)
 	link.Status = status
+	if maxTxThreshold.Valid {
+		link.MaxTxThresholdMinor = &maxTxThreshold.Int64
+	}
+	if dailyCap.Valid {
+		link.DailyCapMinor = &dailyCap.Int64
+	}
+	if limitsCurrencyCode.Valid {
+		link.LimitsCurrencyCode = &limitsCurrencyCode.String
+	}
+	if approvalThreshold.Valid {
+		link.PrimaryPaymentApprovalThresholdMinor = &approvalThreshold.Int64
+	}
+	if approvalCurrencyCode.Valid {
+		link.PrimaryPaymentApprovalCurrencyCode = &approvalCurrencyCode.String
+	}
 	return link, err
 }

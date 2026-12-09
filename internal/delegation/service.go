@@ -68,6 +68,10 @@ func (s *Service) Create(ctx context.Context, primaryUserID string, params Creat
 		permissions = append(permissions, permission)
 	}
 
+	if err := validateAuthorizationSettings(&params); err != nil {
+		return nil, err
+	}
+
 	primary, err := s.users.GetByID(ctx, primaryUserID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -97,6 +101,53 @@ func (s *Service) Create(ctx context.Context, primaryUserID string, params Creat
 	params.DelegateUserID = delegate.ID
 	params.Permissions = permissions
 	return s.links.Create(ctx, params)
+}
+
+func validateAuthorizationSettings(params *CreateParams) error {
+	if params.PrimaryPaymentApprovalMode == "" {
+		params.PrimaryPaymentApprovalMode = authz.PrimaryPaymentApprovalModeAll
+	}
+	switch params.PrimaryPaymentApprovalMode {
+	case authz.PrimaryPaymentApprovalModeAll:
+		if params.PrimaryPaymentApprovalThresholdMinor != nil ||
+			params.PrimaryPaymentApprovalCurrencyCode != nil {
+			return ErrInvalidInput
+		}
+	case authz.PrimaryPaymentApprovalModeAboveThreshold:
+		if params.PrimaryPaymentApprovalThresholdMinor == nil ||
+			*params.PrimaryPaymentApprovalThresholdMinor < 0 ||
+			!isCurrencyCode(params.PrimaryPaymentApprovalCurrencyCode) {
+			return ErrInvalidInput
+		}
+	default:
+		return ErrInvalidInput
+	}
+
+	if params.MaxTxThresholdMinor == nil &&
+		params.DailyCapMinor == nil &&
+		params.LimitsCurrencyCode == nil {
+		return nil
+	}
+	if params.MaxTxThresholdMinor == nil ||
+		params.DailyCapMinor == nil ||
+		*params.MaxTxThresholdMinor < 0 ||
+		*params.DailyCapMinor < 0 ||
+		!isCurrencyCode(params.LimitsCurrencyCode) {
+		return ErrInvalidInput
+	}
+	return nil
+}
+
+func isCurrencyCode(value *string) bool {
+	if value == nil || len(*value) != 3 {
+		return false
+	}
+	for _, char := range *value {
+		if char < 'A' || char > 'Z' {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) GetPendingForDelegate(ctx context.Context, delegateUserID string) ([]Link, error) {

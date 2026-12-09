@@ -11,4 +11,10 @@ RETURNING
     valid_from,
     valid_until,
     status::text,
-    permissions;
+    permissions,
+    max_tx_threshold_minor,
+    daily_cap_minor,
+    limits_currency_code,
+    primary_payment_approval_mode,
+    primary_payment_approval_threshold_minor,
+    primary_payment_approval_currency_code;
