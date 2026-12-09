@@ -490,6 +490,72 @@ func TestInitiateRejectsIncompleteDelegateLimitConfiguration(t *testing.T) {
 	}
 }
 
+func TestAuthorizeViewTransactions(t *testing.T) {
+	tests := []struct {
+		name          string
+		actorID       string
+		activeLink    Delegation
+		activeLinkErr error
+		wantErr       error
+	}{
+		{
+			name:       "account owner can view own transactions",
+			actorID:    "owner-1",
+			activeLink: activeLink(),
+		},
+		{
+			name:       "delegate with view permission is allowed",
+			actorID:    "delegate-1",
+			activeLink: activeLink(),
+		},
+		{
+			name:    "delegate without view permission is denied",
+			actorID: "delegate-1",
+			activeLink: func() Delegation {
+				link := activeLink()
+				link.Permissions = []string{authz.PermissionInitiatePayment}
+				return link
+			}(),
+			wantErr: ErrForbidden,
+		},
+		{
+			name:    "delegate with expired link is denied",
+			actorID: "delegate-1",
+			activeLink: func() Delegation {
+				link := activeLink()
+				link.ValidUntil = timePtr(time.Unix(149, 0).UTC())
+				return link
+			}(),
+			wantErr: ErrForbidden,
+		},
+		{
+			name:          "user with no delegation is denied",
+			actorID:       "delegate-1",
+			activeLinkErr: pgx.ErrNoRows,
+			wantErr:       ErrForbidden,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tx := &testTransaction{
+				accountOwnerID: "owner-1",
+				activeLink:     tt.activeLink,
+				activeLinkErr:  tt.activeLinkErr,
+			}
+			service := newTestService(t, tx)
+
+			err := service.AuthorizeViewTransactions(context.Background(), tt.actorID, "account-1")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("AuthorizeViewTransactions() error = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr == nil && !tx.committed {
+				t.Error("authorization transaction was not committed")
+			}
+		})
+	}
+}
+
 func TestApprovePendingPayment(t *testing.T) {
 	tests := []struct {
 		name       string
