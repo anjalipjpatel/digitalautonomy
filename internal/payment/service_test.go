@@ -11,6 +11,25 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func newTestService(t *testing.T, tx *testTransaction) *Service {
+	t.Helper()
+	engine, err := authz.NewEngine("../../policies/delegation.cedar")
+	if err != nil {
+		t.Fatalf("NewEngine() error = %v", err)
+	}
+	initiator := &fakePaymentInitiator{
+		result: &SubmissionResult{
+			DomesticPaymentID: "mock-payment-test-001",
+			ConsentID:         "mock-consent-001",
+			Status:            "ACSP",
+		},
+	}
+	tx.initiator = initiator
+	service := NewService(testStore{tx: tx}, engine, initiator)
+	service.now = func() time.Time { return time.Unix(150, 0).UTC() }
+	return service
+}
+
 type testStore struct {
 	tx *testTransaction
 }
@@ -20,20 +39,22 @@ func (s testStore) Begin(context.Context) (Transaction, error) {
 }
 
 type testTransaction struct {
-	accountOwnerID  string
-	accountOwnerErr error
-	links           []Delegation
-	activeLink      Delegation
-	activeLinkErr   error
-	reviewLink      Delegation
-	reviewLinkErr   error
-	dailySpent      int64
-	payment         Payment
-	paymentErr      error
-	created         Payment
-	inserted        bool
-	updated         bool
-	committed       bool
+	accountOwnerID     string
+	accountOwnerErr    error
+	links              []Delegation
+	activeLink         Delegation
+	activeLinkErr      error
+	reviewLink         Delegation
+	reviewLinkErr      error
+	dailySpent         int64
+	payment            Payment
+	paymentErr         error
+	created            Payment
+	inserted           bool
+	updated            bool
+	committed          bool
+	submissionRecorded bool
+	initiator          *fakePaymentInitiator
 }
 
 func (tx *testTransaction) AccountOwner(context.Context, string) (string, error) {
@@ -86,15 +107,33 @@ func (tx *testTransaction) Rollback(context.Context) error {
 	return nil
 }
 
-func newTestService(t *testing.T, tx *testTransaction) *Service {
-	t.Helper()
-	engine, err := authz.NewEngine("../../policies/delegation.cedar")
-	if err != nil {
-		t.Fatalf("NewEngine() error = %v", err)
+func (tx *testTransaction) RecordSubmission(
+	_ context.Context,
+	paymentID string,
+	status Status,
+	submission SubmissionResult,
+) (bool, error) {
+	var payment *Payment
+	switch {
+	case tx.created.ID == paymentID:
+		payment = &tx.created
+	case tx.payment.ID == paymentID:
+		payment = &tx.payment
+	default:
+		return false, nil
 	}
-	service := NewService(testStore{tx: tx}, engine)
-	service.now = func() time.Time { return time.Unix(150, 0).UTC() }
-	return service
+
+	if payment.Status != StatusApproved {
+		return false, nil
+	}
+
+	payment.Status = string(status)
+	payment.ProviderPaymentID = submission.DomesticPaymentID
+	payment.ProviderConsentID = submission.ConsentID
+	payment.ProviderStatus = submission.Status
+	payment.ProviderStatusReason = submission.StatusReason
+	tx.submissionRecorded = true
+	return true, nil
 }
 
 func activeLink() Delegation {
@@ -114,6 +153,20 @@ func activeLink() Delegation {
 	}
 }
 
+type fakePaymentInitiator struct {
+	result *SubmissionResult
+	err    error
+	calls  int
+}
+
+func (f *fakePaymentInitiator) Submit(
+	_ context.Context,
+	_ Payment,
+) (*SubmissionResult, error) {
+	f.calls++
+	return f.result, f.err
+}
+
 func TestInitiateDelegatePaymentOutcomes(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -124,9 +177,9 @@ func TestInitiateDelegatePaymentOutcomes(t *testing.T) {
 		wantInserted bool
 	}{
 		{
-			name:         "within transaction threshold is approved",
+			name:         "within transaction threshold is submitted after provider accepts",
 			amount:       1000,
-			wantStatus:   StatusApproved,
+			wantStatus:   string(StatusSubmitted),
 			wantInserted: true,
 		},
 		{
@@ -170,6 +223,13 @@ func TestInitiateDelegatePaymentOutcomes(t *testing.T) {
 			if created.Status != tt.wantStatus {
 				t.Errorf("Initiate() status = %q, want %q", created.Status, tt.wantStatus)
 			}
+			if tt.wantStatus == string(StatusSubmitted) {
+				if created.ProviderPaymentID != "mock-payment-test-001" ||
+					created.ProviderStatus != "ACSP" ||
+					!tx.submissionRecorded {
+					t.Errorf("provider result was not persisted on the payment: %#v", created)
+				}
+			}
 			if created.InitiatedByUserID != "delegate-1" {
 				t.Errorf("initiator = %q, want delegate-1", created.InitiatedByUserID)
 			}
@@ -180,6 +240,12 @@ func TestInitiateDelegatePaymentOutcomes(t *testing.T) {
 			if tx.inserted != tt.wantInserted || !tx.committed {
 				t.Errorf("inserted=%v committed=%v, want inserted=%v committed=true",
 					tx.inserted, tx.committed, tt.wantInserted)
+			}
+			if tt.amount <= 5000 && tx.initiator.calls != 1 {
+				t.Errorf("provider Submit() calls = %d, want 1", tx.initiator.calls)
+			}
+			if tt.wantStatus == StatusPendingReview && tx.initiator.calls != 0 {
+				t.Errorf("provider Submit() calls = %d for pending payment, want 0", tx.initiator.calls)
 			}
 		})
 	}
@@ -231,8 +297,8 @@ func TestInitiatePrimaryPaymentNoneModeNeedsNoDelegateApproval(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Initiate() error = %v", err)
 	}
-	if created.Status != StatusApproved {
-		t.Errorf("Initiate() status = %q, want %q", created.Status, StatusApproved)
+	if created.Status != string(StatusSubmitted) {
+		t.Errorf("Initiate() status = %q, want %q", created.Status, StatusSubmitted)
 	}
 	if created.DelegateID != nil {
 		t.Errorf("Initiate() delegate ID = %v, want nil", created.DelegateID)
@@ -299,7 +365,7 @@ func TestInitiatePrimaryPaymentThresholdMode(t *testing.T) {
 		amount     int64
 		wantStatus string
 	}{
-		{name: "at threshold", amount: 1000, wantStatus: StatusApproved},
+		{name: "at threshold", amount: 1000, wantStatus: string(StatusSubmitted)},
 		{name: "above threshold", amount: 1001, wantStatus: StatusPendingReview},
 	}
 	for _, tt := range tests {
@@ -327,7 +393,7 @@ func TestInitiatePrimaryPaymentThresholdMode(t *testing.T) {
 	}
 }
 
-func TestInitiatePrimaryPaymentWithoutDelegationIsApproved(t *testing.T) {
+func TestInitiatePrimaryPaymentWithoutDelegationIsSubmitted(t *testing.T) {
 	tx := &testTransaction{accountOwnerID: "owner-1"}
 	service := newTestService(t, tx)
 
@@ -340,8 +406,64 @@ func TestInitiatePrimaryPaymentWithoutDelegationIsApproved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Initiate() error = %v", err)
 	}
-	if created.Status != StatusApproved || created.DelegateID != nil {
-		t.Fatalf("created payment = %#v, want approved with no delegate", created)
+	if created.Status != string(StatusSubmitted) || created.DelegateID != nil {
+		t.Fatalf("created payment = %#v, want submitted with no delegate", created)
+	}
+}
+
+func TestInitiateRejectedProviderSubmissionIsRecorded(t *testing.T) {
+	tx := &testTransaction{accountOwnerID: "owner-1"}
+	service := newTestService(t, tx)
+	tx.initiator.result = &SubmissionResult{
+		DomesticPaymentID: "mock-payment-rejected-001",
+		ConsentID:         "mock-consent-001",
+		Status:            "RJCT",
+		StatusReason:      "Rejected by mock",
+	}
+
+	created, err := service.Initiate(context.Background(), "owner-1", InitiateParams{
+		AccountID:        "account-1",
+		AmountPence:      1000,
+		RecipientName:    "Recipient",
+		RecipientAccount: "GB00TEST",
+	})
+	if err != nil {
+		t.Fatalf("Initiate() error = %v", err)
+	}
+	if created.Status != string(StatusFailed) {
+		t.Errorf("Initiate() status = %q, want %q", created.Status, StatusFailed)
+	}
+	if created.ProviderPaymentID != "mock-payment-rejected-001" ||
+		created.ProviderStatus != "RJCT" ||
+		created.ProviderStatusReason != "Rejected by mock" {
+		t.Errorf("provider response fields = %#v, want rejection details recorded", created)
+	}
+	if !tx.submissionRecorded {
+		t.Fatal("provider rejection was not recorded")
+	}
+}
+
+func TestInitiateProviderErrorLeavesApprovedPaymentRecorded(t *testing.T) {
+	tx := &testTransaction{accountOwnerID: "owner-1"}
+	service := newTestService(t, tx)
+	providerErr := errors.New("mock provider unavailable")
+	tx.initiator.err = providerErr
+
+	_, err := service.Initiate(context.Background(), "owner-1", InitiateParams{
+		AccountID:        "account-1",
+		AmountPence:      1000,
+		RecipientName:    "Recipient",
+		RecipientAccount: "GB00TEST",
+	})
+	if !errors.Is(err, providerErr) {
+		t.Fatalf("Initiate() error = %v, want wrapped provider error %v", err, providerErr)
+	}
+	if !tx.committed || tx.created.Status != StatusApproved {
+		t.Errorf("payment after provider error = %#v, committed=%v; want persisted approved payment",
+			tx.created, tx.committed)
+	}
+	if tx.submissionRecorded {
+		t.Fatal("submission should not be recorded when provider call fails")
 	}
 }
 
@@ -482,8 +604,11 @@ func TestApprovePendingPayment(t *testing.T) {
 				t.Errorf("payment updated = %v, want %v", tx.updated, tt.wantUpdate)
 			}
 			if tt.wantUpdate {
-				if approved.Status != StatusApproved || !tx.committed {
+				if approved.Status != string(StatusSubmitted) || !tx.committed {
 					t.Errorf("approved payment = %#v, committed=%v", approved, tx.committed)
+				}
+				if !tx.submissionRecorded {
+					t.Error("provider response was not recorded after approval")
 				}
 			}
 		})

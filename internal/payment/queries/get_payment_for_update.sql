@@ -10,6 +10,10 @@ SELECT
     recipient_account,
     COALESCE(reference, ''),
     status::text,
+    provider_payment_id,
+    provider_consent_id,
+    provider_status,
+    provider_status_reason,
     created_at
 FROM payments
 WHERE id = @payment_id

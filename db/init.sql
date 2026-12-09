@@ -8,7 +8,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- Types
 CREATE TYPE user_role AS ENUM ('vulnerable_owner', 'delegate', 'admin');
 CREATE TYPE delegation_status AS ENUM ('pending', 'active', 'expired', 'revoked');
-CREATE TYPE payment_status AS ENUM ('pending_review', 'approved', 'denied', 'executed', 'failed');
+CREATE TYPE payment_status AS ENUM ('pending_review', 'approved', 'denied', 'executed', 'failed', 'submitted');
 
 -- Tables
 CREATE TABLE users (
@@ -88,6 +88,10 @@ CREATE TABLE payments (
     recipient_account VARCHAR(255) NOT NULL,
     reference VARCHAR(255),
     status payment_status DEFAULT 'pending_review',
+    provider_payment_id TEXT NULL,
+    provider_consent_id TEXT NULL,
+    provider_status TEXT NULL,
+    provider_status_reason TEXT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT payment_currency_code_valid CHECK (
         currency_code IS NULL OR currency_code = 'GBP'

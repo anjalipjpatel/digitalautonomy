@@ -68,7 +68,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("could not load Cedar authorization policies: %v", err)
 	}
-	paymentService := payment.NewService(payment.NewRepository(pool), policyEngine)
+
+	// Open Banking Payment API
+	obPaymentAPIBaseURL := os.Getenv("PAYMENT_API_BASE_URL")
+	consentID := os.Getenv("PAYMENT_CONSENT_ID")
+	creditorScheme := os.Getenv("PAYMENT_CREDITOR_SCHEME")
+	mockOutcome := os.Getenv("PAYMENT_MOCK_OUTCOME")
+	obPaymentClient, err := payment.NewOpenBankingClient(obPaymentAPIBaseURL, consentID, creditorScheme, mockOutcome)
+	if err != nil {
+		log.Fatalf("could not initiate open banking mock client: %v", err)
+	}
+
+	paymentService := payment.NewService(payment.NewRepository(pool), policyEngine, obPaymentClient)
 	paymentHandler := api.NewPaymentHandler(sessionService, paymentService)
 
 	mux := http.NewServeMux()
