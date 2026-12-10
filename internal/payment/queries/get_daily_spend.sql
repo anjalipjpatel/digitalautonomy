@@ -6,4 +6,4 @@ WHERE owner_id = @owner_id
   AND currency_code = 'GBP'
   AND created_at >= @day_start
   AND created_at < @day_end
-  AND status IN ('pending_review', 'approved', 'executed');
+  AND status IN ('pending_review', 'approved', 'executed', 'submitted');

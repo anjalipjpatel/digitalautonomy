@@ -5,16 +5,22 @@ services:
       dockerfile: docker/api/Dockerfile
     container_name: api
     environment:
-      - PORT=8080
-      - DATABASE_URL=postgres://admin:password@db:5432/db?sslmode=disable
+      PORT: "8080"
+      DATABASE_URL: postgres://admin:password@db:5432/db?sslmode=disable
+      PAYMENT_API_BASE_URL: http://ob-payment-api:3000/open-banking/v4.0/pisp
+      PAYMENT_CONSENT_ID: ${PAYMENT_CONSENT_ID:-mock-consent-001}
+      PAYMENT_CREDITOR_SCHEME: ${PAYMENT_CREDITOR_SCHEME:-UK.OBIE.IBAN}
+      PAYMENT_MOCK_OUTCOME: ${PAYMENT_MOCK_OUTCOME:-}
     depends_on:
       db:
         condition: service_healthy
+      ob-payment-api:
+        condition: service_started
     ports:
       - "8080:8080"
   
   # Mock Payment Initiation API (OBIE compliant)
-  payment-api:
+  ob-payment-api:
     build:
       context: ./mock-services/payment
     container_name: payment-api
@@ -22,7 +28,7 @@ services:
       - "3001:3000"
 
   # Mock Account + Transaction API (OBIE compliant)
-  account-api:
+  ob-account-api:
     build:
       context: ./mock-services/account
     container_name: account-api
@@ -30,7 +36,7 @@ services:
       - "3002:3000"
   
   # Mock Event Notification API (OBIE compliant)
-  event-notification-api:
+  ob-event-api:
     build:
       context: ./mock-services/events
     container_name: event-notification-api

@@ -31,16 +31,18 @@ type authorizer interface {
 }
 
 type Service struct {
-	store  Store
-	engine authorizer
-	now    func() time.Time
+	store     Store
+	engine    authorizer
+	initiator PaymentInitiator // OB integration
+	now       func() time.Time
 }
 
-func NewService(store Store, engine authorizer) *Service {
+func NewService(store Store, engine authorizer, initiator PaymentInitiator) *Service {
 	return &Service{
-		store:  store,
-		engine: engine,
-		now:    time.Now,
+		store:     store,
+		engine:    engine,
+		initiator: initiator,
+		now:       time.Now,
 	}
 }
 
@@ -195,6 +197,9 @@ func (s *Service) Initiate(ctx context.Context, actorID string, params InitiateP
 	if err := tx.Commit(ctx); err != nil {
 		return Payment{}, err
 	}
+	if created.Status == StatusApproved {
+		return s.submitApprovedPayment(ctx, created)
+	}
 	return created, nil
 }
 
@@ -286,7 +291,7 @@ func (s *Service) Approve(ctx context.Context, actorID, paymentID string) (Payme
 		return Payment{}, err
 	}
 	payment.Status = StatusApproved
-	return payment, nil
+	return s.submitApprovedPayment(ctx, payment)
 }
 
 func selectDelegate(delegations []Delegation, requestedDelegateID string) (*Delegation, error) {
@@ -354,4 +359,47 @@ func hasPermission(permissions []string, expected string) bool {
 
 func stringPointer(value string) *string {
 	return &value
+}
+
+func (s *Service) submitApprovedPayment(ctx context.Context, payment Payment) (Payment, error) {
+	submission, err := s.initiator.Submit(ctx, payment)
+	if err != nil {
+		return Payment{}, fmt.Errorf("submitting payment to provider: %w", err)
+	}
+
+	var status Status
+	switch submission.Status {
+	case "ACSP":
+		status = StatusSubmitted
+	case "RJCT":
+		status = StatusFailed
+	case "ACSC":
+		status = StatusExecuted
+	default:
+		return Payment{}, fmt.Errorf("unsupported provider payment status %q", submission.Status)
+	}
+
+	tx, err := s.store.Begin(ctx)
+	if err != nil {
+		return Payment{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	updated, err := tx.RecordSubmission(ctx, payment.ID, status, *submission)
+	if err != nil {
+		return Payment{}, err
+	}
+	if !updated {
+		return Payment{}, fmt.Errorf("payment %s was not approved for provider submission", payment.ID)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Payment{}, err
+	}
+
+	payment.Status = string(status)
+	payment.ProviderPaymentID = submission.DomesticPaymentID
+	payment.ProviderConsentID = submission.ConsentID
+	payment.ProviderStatus = submission.Status
+	payment.ProviderStatusReason = submission.StatusReason
+	return payment, nil
 }

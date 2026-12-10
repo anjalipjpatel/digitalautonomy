@@ -35,6 +35,9 @@ var queryGetPaymentForUpdate string
 //go:embed queries/update_payment_status.sql
 var queryUpdatePaymentStatus string
 
+//go:embed queries/record_payment_submission.sql
+var queryRecordPaymentSubmission string
+
 type Store interface {
 	Begin(context.Context) (Transaction, error)
 }
@@ -48,6 +51,7 @@ type Transaction interface {
 	CreatePayment(context.Context, Payment) (Payment, error)
 	PaymentForUpdate(context.Context, string) (Payment, error)
 	SetPaymentStatus(context.Context, string, string) (bool, error)
+	RecordSubmission(context.Context, string, Status, SubmissionResult) (bool, error)
 	Commit(context.Context) error
 	Rollback(context.Context) error
 }
@@ -204,6 +208,21 @@ func (tx *dbTransaction) SetPaymentStatus(ctx context.Context, paymentID, status
 	return result.RowsAffected() == 1, nil
 }
 
+func (tx *dbTransaction) RecordSubmission(ctx context.Context, paymentID string, status Status, submission SubmissionResult) (bool, error) {
+	result, err := tx.tx.Exec(ctx, queryRecordPaymentSubmission, pgx.NamedArgs{
+		"payment_id":             paymentID,
+		"status":                 string(status),
+		"provider_payment_id":    submission.DomesticPaymentID,
+		"provider_consent_id":    submission.ConsentID,
+		"provider_status":        submission.Status,
+		"provider_status_reason": submission.StatusReason,
+	})
+	if err != nil {
+		return false, fmt.Errorf("recording payment submission: %w", err)
+	}
+	return result.RowsAffected() == 1, nil
+}
+
 func (tx *dbTransaction) Commit(ctx context.Context) error {
 	if err := tx.tx.Commit(ctx); err != nil {
 		return fmt.Errorf("committing payment transaction: %w", err)
@@ -275,6 +294,10 @@ func scanPayment(row rowScanner) (Payment, error) {
 	var payment Payment
 	var delegateID pgtype.Text
 	var accountID pgtype.Text
+	var providerPaymentID pgtype.Text
+	var providerConsentID pgtype.Text
+	var providerStatus pgtype.Text
+	var providerStatusReason pgtype.Text
 	err := row.Scan(
 		&payment.ID,
 		&payment.OwnerID,
@@ -287,6 +310,10 @@ func scanPayment(row rowScanner) (Payment, error) {
 		&payment.RecipientAccount,
 		&payment.Reference,
 		&payment.Status,
+		&providerPaymentID,
+		&providerConsentID,
+		&providerStatus,
+		&providerStatusReason,
 		&payment.CreatedAt,
 	)
 	if err != nil {
@@ -297,6 +324,18 @@ func scanPayment(row rowScanner) (Payment, error) {
 	}
 	if accountID.Valid {
 		payment.AccountID = accountID.String
+	}
+	if providerPaymentID.Valid {
+		payment.ProviderPaymentID = providerPaymentID.String
+	}
+	if providerConsentID.Valid {
+		payment.ProviderConsentID = providerConsentID.String
+	}
+	if providerStatus.Valid {
+		payment.ProviderStatus = providerStatus.String
+	}
+	if providerStatusReason.Valid {
+		payment.ProviderStatusReason = providerStatusReason.String
 	}
 	return payment, nil
 }
