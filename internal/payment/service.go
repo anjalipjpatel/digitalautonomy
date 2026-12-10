@@ -28,6 +28,7 @@ type authorizer interface {
 	EvaluatePrimaryPayment(authz.PrimaryPaymentAuthorization) (authz.DecisionOutcome, error)
 	EvaluatePaymentApproval(authz.PaymentApprovalAuthorization) (authz.DecisionOutcome, error)
 	EvaluatePrimaryPaymentApproval(authz.PrimaryPaymentApprovalAuthorization) (authz.DecisionOutcome, error)
+	EvaluateViewTransactions(authz.ViewTransactionsAuthorization) (authz.DecisionOutcome, error)
 }
 
 type Service struct {
@@ -402,4 +403,58 @@ func (s *Service) submitApprovedPayment(ctx context.Context, payment Payment) (P
 	payment.ProviderStatus = submission.Status
 	payment.ProviderStatusReason = submission.StatusReason
 	return payment, nil
+}
+
+func (s *Service) AuthorizeViewTransactions(ctx context.Context, actorID string, accountID string) error {
+	if strings.TrimSpace(actorID) == "" || strings.TrimSpace(accountID) == "" {
+		return ErrInvalidInput
+	}
+
+	tx, err := s.store.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	ownerID, err := tx.AccountOwner(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
+
+	// The account owner can read their own account without a delegation.
+	if actorID == ownerID {
+		return tx.Commit(ctx)
+	}
+
+	link, err := tx.ActiveDelegation(ctx, ownerID, actorID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
+
+	outcome, err := s.engine.EvaluateViewTransactions(authz.ViewTransactionsAuthorization{
+		DelegateID:     actorID,
+		OwnerID:        link.PrimaryUserID,
+		AccountOwnerID: ownerID,
+		AccountID:      accountID,
+		LinkID:         link.ID,
+		LinkStatus:     link.Status,
+		Permissions:    link.Permissions,
+		ValidFrom:      link.ValidFrom.Unix(),
+		ValidUntil:     validUntilUnix(link.ValidUntil),
+		Now:            s.now().UTC().Unix(),
+	})
+	if err != nil {
+		return fmt.Errorf("evaluating transaction-view authorization: %w", err)
+	}
+	if outcome != authz.OutcomeAllow {
+		return ErrForbidden
+	}
+
+	return tx.Commit(ctx)
 }
